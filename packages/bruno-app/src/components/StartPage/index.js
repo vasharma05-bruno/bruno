@@ -132,7 +132,7 @@ const StartPage = ({ workspace }) => {
 
   return (
     <StyledWrapper className="h-full flex flex-col" data-testid="start-page">
-      {showCloneGitModal && <CloneGitRepository onClose={closeCloneGitModal} onFinish={closeCloneGitModal} />}
+      <CloneGitRepository onClose={closeCloneGitModal} onFinish={closeCloneGitModal} />
       {isCreateWorkspaceModalOpen && <CreateWorkspace onClose={closeCreateWorkspaceModal} />}
       {showCreateEnvironmentModal && (
         <CreateGlobalEnvironment
