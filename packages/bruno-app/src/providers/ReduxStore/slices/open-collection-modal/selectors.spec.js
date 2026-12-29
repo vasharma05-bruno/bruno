@@ -1,5 +1,10 @@
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
-import { selectFolderListForPage, selectMyComputerCollections, selectSearchWholeComputer } from './selectors';
+import {
+  selectFolderListForPage,
+  selectIsOnFolderSearchOrigin,
+  selectMyComputerCollections,
+  selectSearchWholeComputer
+} from './selectors';
 
 const api = { path: '/work/api', name: 'API', mtime: 1700000000000, locationId: '/work' };
 const billing = { path: '/work/billing', name: 'Billing', mtime: 1700000001000, locationId: '/work' };
@@ -72,5 +77,21 @@ describe('selectFolderListForPage', () => {
     ['no result', null]
   ])('gives no list when the search left %s', (_name, result) => {
     expect(selectFolderListForPage(folderState(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, result), OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)).toBeNull();
+  });
+});
+
+describe('selectIsOnFolderSearchOrigin', () => {
+  const pageState = (page, originPage) => ({
+    openCollectionModal: { page, chooseFolder: { origin: { page: originPage, filePath: null } } }
+  });
+
+  it('is true on the page the search ran from', () => {
+    expect(selectIsOnFolderSearchOrigin(pageState(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, OPEN_COLLECTION_PAGE.CHOOSE_FOLDER))).toBe(true);
+    expect(selectIsOnFolderSearchOrigin(pageState(OPEN_COLLECTION_PAGE.IMPORT, OPEN_COLLECTION_PAGE.IMPORT))).toBe(true);
+  });
+
+  it('is false on any other page', () => {
+    expect(selectIsOnFolderSearchOrigin(pageState(OPEN_COLLECTION_PAGE.IMPORT, OPEN_COLLECTION_PAGE.CHOOSE_FOLDER))).toBe(false);
+    expect(selectIsOnFolderSearchOrigin(pageState(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, OPEN_COLLECTION_PAGE.IMPORT))).toBe(false);
   });
 });

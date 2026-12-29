@@ -169,7 +169,7 @@ export const openWorkspaceFromModal = (workspacePath) => async (dispatch, getSta
   dispatch(closeOpenCollectionModal());
 };
 
-const searchFolders = (folderPaths, droppedFileCount, origin) => async (dispatch, getState) => {
+const runFolderSearch = (folderPaths, droppedFileCount, origin) => async (dispatch, getState) => {
   const { searchId: runningSearchId } = getState().openCollectionModal.chooseFolder;
   if (runningSearchId) {
     cancelSearchInMain(runningSearchId);
@@ -219,7 +219,7 @@ const searchFolders = (folderPaths, droppedFileCount, origin) => async (dispatch
 };
 
 export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) =>
-  searchFolders(folderPaths, droppedFileCount, { page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null });
+  runFolderSearch(folderPaths, droppedFileCount, { page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null });
 
 export const cancelCollectionSearch = () => (dispatch, getState) => {
   cancelSearchInMain(getState().openCollectionModal.chooseFolder.searchId);

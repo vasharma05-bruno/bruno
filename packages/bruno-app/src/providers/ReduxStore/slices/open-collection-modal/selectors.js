@@ -32,3 +32,6 @@ export const selectFolderListForPage = (state, pageId) => {
   const { origin, result } = state.openCollectionModal.chooseFolder;
   return origin.page === pageId && result?.type === 'list' ? result : null;
 };
+
+export const selectIsOnFolderSearchOrigin = (state) =>
+  state.openCollectionModal.page === state.openCollectionModal.chooseFolder.origin.page;
