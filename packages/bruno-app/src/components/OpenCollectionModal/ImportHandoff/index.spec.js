@@ -7,7 +7,7 @@ import { importCollection, importCollectionFromZip } from 'providers/ReduxStore/
 import { isDirectory } from 'utils/filesystem';
 import { callIpc } from 'utils/common/ipc';
 import { readImportableFiles } from 'utils/importers/import-sources';
-import openCollectionModalReducer, { importRequested } from 'providers/ReduxStore/slices/open-collection-modal';
+import openCollectionModalReducer, { importRequested, pageBusyChanged } from 'providers/ReduxStore/slices/open-collection-modal';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import ImportHandoff, { useImportHandoff } from './index';
 
@@ -164,6 +164,32 @@ describe('ImportHandoff', () => {
     expect(screen.queryByTestId('location-modal')).not.toBeInTheDocument();
     expect(screen.queryByTestId('bulk-modal')).not.toBeInTheDocument();
     expect(screen.queryByTestId('import-workspace-modal')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Open collection modal open and shows a pasted Git repository on the Git page, with no import dialog', async () => {
+    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api' });
+
+    await click('Start');
+
+    expect(isModalOpen(store)).toBe(true);
+    expect(store.getState().openCollectionModal.page).toBe(OPEN_COLLECTION_PAGE.GIT);
+    expect(store.getState().openCollectionModal.pageParams[OPEN_COLLECTION_PAGE.GIT]).toEqual({
+      key: expect.any(String),
+      params: { tabId: 'git-url', url: 'https://github.com/acme/api' }
+    });
+    expect(screen.queryByTestId('location-modal')).not.toBeInTheDocument();
+  });
+
+  it('stays on Import and says a clone is running when a Git repository is pasted during a clone', async () => {
+    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api' });
+    act(() => {
+      store.dispatch(pageBusyChanged(true));
+    });
+
+    await click('Start');
+
+    expect(toast.error).toHaveBeenCalledWith('Bruno is still cloning a repository. Try again when it finishes.');
+    expect(store.getState().openCollectionModal).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.IMPORT, pageParams: {} });
   });
 
   it('stays out of the way when nothing was loaded', async () => {

@@ -2,6 +2,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect } from '../../../playwright';
 import { buildCommonLocators, closeAllCollections, dismissModalIfOpen } from '../../../pages';
+import { createGitRepository, hasGitInstalled, validCollectionEntry } from '../../../utils';
+import { serveGitRepository } from '../../../servers';
+import { buildGitPageLocators } from '../../../pages/open-collection-modal/git-page';
 import {
   buildOpenCollectionModalLocators,
   closeOpenCollectionModal,
@@ -11,6 +14,7 @@ import {
   buildImportPageLocators,
   dropImportFilesFromDisk,
   openImportListedCollection,
+  pasteImportText,
   selectImportFiles
 } from '../../../pages/open-collection-modal/import-page';
 
@@ -118,6 +122,47 @@ test.describe('Open collection modal: Import routes workspace and collection fil
       await expect(toast.byMessage('Routing Own OpenCollection is already open')).toBeVisible();
       await expect(openCollectionModal.root()).toBeHidden();
       await expect(sidebar.collection('Routing Own OpenCollection')).toHaveCount(1);
+    });
+  });
+});
+
+test.describe('Open collection modal: Import sends pasted Git links to the Git page', () => {
+  test.afterEach(async ({ pageWithUserData: page }) => {
+    await closeOpenCollectionModal(page);
+  });
+
+  test('a pasted .git URL opens the Git page with the URL filled in', async ({ pageWithUserData: page, createTmpDir }) => {
+    test.skip(!hasGitInstalled(), 'requires git installed');
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const gitPage = buildGitPageLocators(page);
+    const repoPath = path.join(await createTmpDir('import-git-link-repo'), 'routing-repo');
+    await createGitRepository(repoPath, [validCollectionEntry('orders')]);
+    const server = await serveGitRepository({ sourceRepoPath: repoPath, servedRoot: await createTmpDir('import-git-link-root') });
+
+    try {
+      await pasteImportText(page, server.url);
+
+      await test.step('Verify the Git page shows the repository URL and the modal stays open', async () => {
+        await expect(openCollectionModal.root()).toBeVisible();
+        await expect(openCollectionModal.menuItem('git')).toHaveAttribute('aria-current', 'page');
+        await expect(gitPage.panel()).toBeVisible();
+        await expect(gitPage.urlInput()).toHaveValue(server.url);
+      });
+    } finally {
+      server.close();
+    }
+  });
+
+  test('a pasted SSH link to GitHub opens the Git page with the link filled in', async ({ pageWithUserData: page }) => {
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+    const gitPage = buildGitPageLocators(page);
+
+    await pasteImportText(page, 'git@github.com:acme/api.git');
+
+    await test.step('Verify the Git page shows the SSH link and the modal stays open', async () => {
+      await expect(openCollectionModal.root()).toBeVisible();
+      await expect(openCollectionModal.menuItem('git')).toHaveAttribute('aria-current', 'page');
+      await expect(gitPage.urlInput()).toHaveValue('git@github.com:acme/api.git');
     });
   });
 });

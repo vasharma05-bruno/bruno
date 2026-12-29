@@ -18,14 +18,16 @@ import brunoPath from 'utils/common/path';
  * @typedef {{ type: 'multiple', filesData: Array<Object>, skippedFileNames: string[] }} MultipleImportResult
  * @typedef {{ type: 'workspace-zip', file: { name: string, path: string } }} WorkspaceZipImportResult
  * @typedef {{ type: 'folder-root-file', filePath: string }} FolderRootFileImportResult
- * @typedef {CollectionImportResult|MultipleImportResult|WorkspaceZipImportResult|FolderRootFileImportResult} ImportResult
+ * @typedef {{ type: 'git-repository', url: string }} GitRepositoryImportResult
+ * @typedef {CollectionImportResult|MultipleImportResult|WorkspaceZipImportResult|FolderRootFileImportResult|GitRepositoryImportResult} ImportResult
  */
 
 export const IMPORT_RESULT = Object.freeze({
   COLLECTION: 'collection',
   MULTIPLE: 'multiple',
   WORKSPACE_ZIP: 'workspace-zip',
-  FOLDER_ROOT_FILE: 'folder-root-file'
+  FOLDER_ROOT_FILE: 'folder-root-file',
+  GIT_REPOSITORY: 'git-repository'
 });
 
 export const IMPORT_ERROR_CODE = Object.freeze({

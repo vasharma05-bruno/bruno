@@ -11,11 +11,13 @@ import { importRequestTaken } from 'providers/ReduxStore/slices/open-collection-
 import {
   closeOpenCollectionModal,
   findCollectionsForImportedFile,
-  loadImportableFiles
+  loadImportableFiles,
+  openGitPage
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { formatIpcError } from 'utils/common/error';
 import { isDirectory } from 'utils/filesystem';
 import { IMPORT_RESULT } from 'utils/importers/import-classifier';
+import { GIT_URL_TAB_ID } from '../Git/tabs';
 
 export const ImportHandoffContext = createContext(null);
 
@@ -50,6 +52,9 @@ const IMPORT_HANDOFFS = {
   },
   [IMPORT_RESULT.FOLDER_ROOT_FILE]: {
     route: (result) => findCollectionsForImportedFile(result.filePath)
+  },
+  [IMPORT_RESULT.GIT_REPOSITORY]: {
+    route: (result) => openGitPage({ tabId: GIT_URL_TAB_ID, url: result.url })
   }
 };
 

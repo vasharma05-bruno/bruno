@@ -330,6 +330,50 @@ describe('import sources', () => {
     ])('says when raw XML is %s, not WSDL', async (_description, text) => {
       await expect(readImportText(text)).rejects.toMatchObject({ code: 'unsupported-format', message: 'Unsupported collection format' });
     });
+
+    describe('with a Git link', () => {
+      it.each([
+        ['a GitHub repository page', 'https://github.com/acme/api', 'https://github.com/acme/api'],
+        ['a GitHub folder page', 'https://github.com/acme/api/tree/main/collections', 'https://github.com/acme/api'],
+        ['a GitLab folder page', 'https://gitlab.com/acme/api/-/tree/main/collections', 'https://gitlab.com/acme/api'],
+        ['a Bitbucket folder page', 'https://bitbucket.org/acme/api/src/main/collections', 'https://bitbucket.org/acme/api'],
+        ['a GitHub link to opencollection.yml', 'https://github.com/acme/api/blob/main/orders/opencollection.yml', 'https://github.com/acme/api'],
+        ['an SCP-style link', 'git@github.com:acme/api.git', 'git@github.com:acme/api.git'],
+        ['an ssh:// link', 'ssh://git@gitlab.com/acme/api.git', 'ssh://git@gitlab.com/acme/api.git'],
+        ['a URL ending in .git', 'https://git.example.com/acme/api.git', 'https://git.example.com/acme/api.git']
+      ])('sends %s to the Git page without fetching', async (_description, text, repositoryUrl) => {
+        await expect(readImportText(`  ${text}\n`)).resolves.toEqual({ type: 'git-repository', url: repositoryUrl });
+        expect(callIpc).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['a GitHub file link', 'https://github.com/acme/api/blob/main/specs/openapi.yaml', 'https://github.com/acme/api/raw/main/specs/openapi.yaml'],
+        ['a GitLab file link', 'https://gitlab.com/acme/api/-/blob/main/specs/openapi.yaml', 'https://gitlab.com/acme/api/-/raw/main/specs/openapi.yaml'],
+        ['a Bitbucket file link', 'https://bitbucket.org/acme/api/src/main/specs/openapi.yaml', 'https://bitbucket.org/acme/api/raw/main/specs/openapi.yaml']
+      ])('imports %s through its raw URL', async (_description, text, rawUrl) => {
+        fetchReturns(openApiYaml);
+
+        await expect(readImportText(text)).resolves.toEqual({
+          type: 'collection',
+          format: 'openapi',
+          rawData: openApi,
+          sourceUrl: rawUrl,
+          rawContent: openApiYaml
+        });
+        expect(callIpc).toHaveBeenCalledWith('renderer:fetch-api-spec', rawUrl);
+      });
+
+      it.each([
+        ['a raw.githubusercontent.com link', 'https://raw.githubusercontent.com/acme/api/main/specs/openapi.yaml'],
+        ['a GitHub /raw/ link', 'https://github.com/acme/api/raw/main/specs/openapi.yaml'],
+        ['a GitLab /-/raw/ link', 'https://gitlab.com/acme/api/-/raw/main/specs/openapi.yaml']
+      ])('fetches %s as it is', async (_description, text) => {
+        fetchReturns(openApiYaml);
+
+        await expect(readImportText(text)).resolves.toMatchObject({ type: 'collection', format: 'openapi', sourceUrl: text });
+        expect(callIpc).toHaveBeenCalledWith('renderer:fetch-api-spec', text);
+      });
+    });
   });
 
   describe('readImportableFiles', () => {

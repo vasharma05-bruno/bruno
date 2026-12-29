@@ -2,10 +2,12 @@ import {
   containsGitHubToken,
   getMissingHttpsCredentialsReason,
   getSafeGitRemoteUrls,
+  GIT_HOST_LINK,
   hasUrlCredentials,
   isGitRepositoryUrl,
   isPasteIntoUrlHost,
   isSshAccessError,
+  parseGitHostLink,
   toHttpsRepositoryUrl,
   toSshRepositoryUrl
 } from './index';
@@ -313,5 +315,88 @@ describe('getMissingHttpsCredentialsReason', () => {
     ['a non-string value', undefined]
   ])('returns null for %s', (_label, message) => {
     expect(getMissingHttpsCredentialsReason(message)).toBeNull();
+  });
+});
+
+describe('parseGitHostLink', () => {
+  const repository = (url) => ({ type: GIT_HOST_LINK.REPOSITORY, url });
+  const file = (url) => ({ type: GIT_HOST_LINK.FILE, url });
+
+  describe('GitHub', () => {
+    it.each([
+      ['a repository page', 'https://github.com/acme/api', repository('https://github.com/acme/api')],
+      ['a repository page with a trailing slash', 'https://github.com/acme/api/', repository('https://github.com/acme/api')],
+      ['a repository page on www', 'https://www.github.com/acme/api', repository('https://github.com/acme/api')],
+      ['a repository page with a query and hash', 'https://github.com/acme/api?tab=readme#usage', repository('https://github.com/acme/api')],
+      ['a folder page', 'https://github.com/acme/api/tree/main/collections/orders', repository('https://github.com/acme/api')],
+      ['a folder page on an encoded branch', 'https://github.com/acme/api/tree/feature%2Flogin/collections', repository('https://github.com/acme/api')],
+      ['a link to opencollection.yml', 'https://github.com/acme/api/blob/main/collections/orders/opencollection.yml', repository('https://github.com/acme/api')],
+      ['a link to bruno.json', 'https://github.com/acme/api/blob/main/bruno.json', repository('https://github.com/acme/api')],
+      ['a link to a file', 'https://github.com/acme/api/blob/main/specs/openapi.yaml', file('https://github.com/acme/api/raw/main/specs/openapi.yaml')],
+      ['a link to a file on an encoded branch', 'https://github.com/acme/api/blob/feature%2Flogin/postman%20export.json?plain=1', file('https://github.com/acme/api/raw/feature%2Flogin/postman%20export.json')],
+      ['a raw link', 'https://github.com/acme/api/raw/main/specs/openapi.yaml', null],
+      ['a raw host link', 'https://raw.githubusercontent.com/acme/api/main/specs/openapi.yaml', null],
+      ['an issues page', 'https://github.com/acme/api/issues/12', null],
+      ['a tree link without a ref', 'https://github.com/acme/api/tree', null],
+      ['an owner page', 'https://github.com/acme', null]
+    ])('reads %s', (_, text, expected) => {
+      expect(parseGitHostLink(text)).toEqual(expected);
+    });
+  });
+
+  describe('GitLab', () => {
+    it.each([
+      ['a project page', 'https://gitlab.com/acme/api', repository('https://gitlab.com/acme/api')],
+      ['a project page in a subgroup', 'https://gitlab.com/acme/platform/api', repository('https://gitlab.com/acme/platform/api')],
+      ['a folder page', 'https://gitlab.com/acme/platform/api/-/tree/main/collections', repository('https://gitlab.com/acme/platform/api')],
+      ['a link to opencollection.yml', 'https://gitlab.com/acme/api/-/blob/main/orders/opencollection.yml', repository('https://gitlab.com/acme/api')],
+      ['a link to a file', 'https://gitlab.com/acme/platform/api/-/blob/main/postman.json', file('https://gitlab.com/acme/platform/api/-/raw/main/postman.json')],
+      ['a raw link', 'https://gitlab.com/acme/api/-/raw/main/postman.json', null],
+      ['a merge request page', 'https://gitlab.com/acme/api/-/merge_requests/3', null],
+      ['a group page', 'https://gitlab.com/acme', null]
+    ])('reads %s', (_, text, expected) => {
+      expect(parseGitHostLink(text)).toEqual(expected);
+    });
+  });
+
+  describe('Bitbucket', () => {
+    it.each([
+      ['a repository page', 'https://bitbucket.org/acme/api', repository('https://bitbucket.org/acme/api')],
+      ['a repository page on www', 'https://www.bitbucket.org/acme/api/', repository('https://bitbucket.org/acme/api')],
+      ['a folder page', 'https://bitbucket.org/acme/api/src/main/collections/orders', repository('https://bitbucket.org/acme/api')],
+      ['a link to bruno.json', 'https://bitbucket.org/acme/api/src/main/orders/bruno.json', repository('https://bitbucket.org/acme/api')],
+      ['a link to a JSON file', 'https://bitbucket.org/acme/api/src/main/postman.json', file('https://bitbucket.org/acme/api/raw/main/postman.json')],
+      ['a link to a YAML file', 'https://bitbucket.org/acme/api/src/main/specs/openapi.yml', file('https://bitbucket.org/acme/api/raw/main/specs/openapi.yml')],
+      ['a link to a WSDL file', 'https://bitbucket.org/acme/api/src/main/service.wsdl', file('https://bitbucket.org/acme/api/raw/main/service.wsdl')],
+      ['a raw link', 'https://bitbucket.org/acme/api/raw/main/postman.json', null],
+      ['a pull requests page', 'https://bitbucket.org/acme/api/pull-requests', null]
+    ])('reads %s', (_, text, expected) => {
+      expect(parseGitHostLink(text)).toEqual(expected);
+    });
+  });
+
+  it.each([
+    ['an SCP-style link', 'git@github.com:acme/api.git'],
+    ['an ssh:// link', 'ssh://git@gitlab.com/acme/api.git'],
+    ['a git:// link', 'git://example.com/acme/api.git'],
+    ['an https link ending in .git', 'https://git.example.com/acme/api.git'],
+    ['an http link ending in .git/', 'http://127.0.0.1:4000/acme/api.git/'],
+    ['a GitHub link ending in .git', 'https://github.com/acme/api.git']
+  ])('keeps %s as the repository URL', (_, text) => {
+    expect(parseGitHostLink(text)).toEqual(repository(text));
+  });
+
+  it.each([
+    ['text with a space', 'https://github.com/acme/api extra'],
+    ['text over two lines', 'https://github.com/acme/api\nhttps://github.com/acme/web'],
+    ['an empty string', ''],
+    ['a URL on another host', 'https://example.com/acme/api'],
+    ['a URL to a spec file on another host', 'https://example.com/specs/openapi.yaml'],
+    ['a URL without a scheme', 'github.com/acme/api'],
+    ['an ftp URL ending in .git', 'ftp://example.com/acme/api.git'],
+    ['JSON text', '{"info":{"name":"Orders"}}'],
+    ['a value that is not a string', null]
+  ])('gives null for %s', (_, text) => {
+    expect(parseGitHostLink(text)).toBeNull();
   });
 });

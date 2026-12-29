@@ -26,6 +26,7 @@ import {
   importLoadStarted,
   importLoadEnded,
   importRequested,
+  pageParamsChanged,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
   recentsLoadStarted,
@@ -420,11 +421,14 @@ const loadHomePath = () => async (dispatch) => {
   } catch (error) {}
 };
 
-export const openCollectionModal = (page, { pickFolders = false } = {}) => (dispatch, getState) => {
+export const openCollectionModal = (page, { pickFolders = false, params } = {}) => (dispatch, getState) => {
   const { isOpen, chooseFolder, myComputer, homePath } = getState().openCollectionModal;
   const isFirstMyComputerVisit = page === OPEN_COLLECTION_PAGE.MY_COMPUTER && myComputer.status === 'idle';
   if (page !== chooseFolder.origin.page && chooseFolder.searchId) {
     dispatch(cancelCollectionSearch());
+  }
+  if (params) {
+    dispatch(pageParamsChanged({ page, key: uuid(), params }));
   }
   dispatch(isOpen ? showOpenCollectionPage(page) : showOpenCollectionModal(page));
   if (!homePath) {
@@ -439,6 +443,15 @@ export const openCollectionModal = (page, { pickFolders = false } = {}) => (disp
   if (pickFolders && page === OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) {
     dispatch(pickCollectionFolders());
   }
+};
+
+// A new form would replace the one that is cloning, so a Git link waits until the clone ends.
+export const openGitPage = (params) => (dispatch, getState) => {
+  if (getState().openCollectionModal.pageBusy) {
+    toast.error('Bruno is still cloning a repository. Try again when it finishes.');
+    return;
+  }
+  dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params }));
 };
 
 export const openCollectionModalOnLastPage = () => (dispatch, getState) => {

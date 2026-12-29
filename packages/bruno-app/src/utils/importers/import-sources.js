@@ -1,5 +1,6 @@
 import jsyaml from 'js-yaml';
 import { callIpc } from 'utils/common/ipc';
+import { GIT_HOST_LINK, parseGitHostLink } from 'utils/git';
 import { isValidUrl } from 'utils/url/index';
 import { getFetchErrorMessage } from './common';
 import { parseFileText } from './file-reader';
@@ -152,7 +153,15 @@ const readRawText = async (text) => {
   return classifyImportData({ data: parseRawText(text) });
 };
 
-export const readImportText = (value) => {
+// A Git link has no content to classify yet: a repository goes to the Git page, a file in it is fetched through its raw URL.
+export const readImportText = async (value) => {
   const text = value.trim();
+  const gitLink = parseGitHostLink(text);
+  if (gitLink?.type === GIT_HOST_LINK.REPOSITORY) {
+    return { type: IMPORT_RESULT.GIT_REPOSITORY, url: gitLink.url };
+  }
+  if (gitLink?.type === GIT_HOST_LINK.FILE) {
+    return readImportUrl(gitLink.url);
+  }
   return HTTP_URL.test(text) ? readImportUrl(text) : readRawText(value);
 };

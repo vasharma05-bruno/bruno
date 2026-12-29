@@ -31,6 +31,7 @@ import {
   openCollectionModalOnLastPage,
   openCollectionsFromModal,
   openDroppedItems,
+  openGitPage,
   openWorkspaceFromModal,
   pickCollectionFolders,
   pickSearchFolder,
@@ -304,6 +305,60 @@ describe('open collection modal actions', () => {
       await flushPromises();
 
       expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.RECENTS, homePath: null });
+    });
+  });
+
+  describe('opening a page with params', () => {
+    const gitParams = { tabId: 'git-url', url: 'https://github.com/acme/api' };
+
+    it('stores the params under a new key each time before the page shows', () => {
+      const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params: gitParams }));
+      const firstRequest = modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT];
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params: gitParams }));
+      const secondRequest = modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT];
+
+      expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.GIT);
+      expect(firstRequest).toEqual({ key: expect.any(String), params: gitParams });
+      expect(secondRequest).toEqual({ key: expect.any(String), params: gitParams });
+      expect(secondRequest.key).not.toBe(firstRequest.key);
+      const types = dispatchedActions.map((action) => action.type);
+      expect(types.indexOf('openCollectionModal/pageParamsChanged')).toBeLessThan(types.indexOf('openCollectionModal/showOpenCollectionPage'));
+    });
+
+    it('leaves the stored params alone when a page opens without params', () => {
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params: gitParams }));
+      const request = modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT];
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT));
+
+      expect(modalState(store).pageParams).toEqual({ [OPEN_COLLECTION_PAGE.GIT]: request });
+    });
+
+    it('openGitPage shows the Git page with the params', () => {
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(openGitPage(gitParams));
+
+      expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.GIT);
+      expect(modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT]).toMatchObject({ params: gitParams });
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('openGitPage says a clone is running and leaves the page and the Git form alone', () => {
+      const runningRequest = { key: 'request-0', params: { tabId: 'git-url', url: 'https://gitlab.com/acme/web.git' } };
+      const { store } = createStore({
+        modal: { ...openOn(OPEN_COLLECTION_PAGE.IMPORT), pageBusy: true, pageParams: { [OPEN_COLLECTION_PAGE.GIT]: runningRequest } }
+      });
+
+      store.dispatch(openGitPage(gitParams));
+
+      expect(toast.error).toHaveBeenCalledWith('Bruno is still cloning a repository. Try again when it finishes.');
+      expect(modalState(store)).toMatchObject({ page: OPEN_COLLECTION_PAGE.IMPORT, pageBusy: true });
+      expect(modalState(store).pageParams).toEqual({ [OPEN_COLLECTION_PAGE.GIT]: runningRequest });
     });
   });
 

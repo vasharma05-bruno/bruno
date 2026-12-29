@@ -5,6 +5,7 @@ import reducer, {
   importLoadEnded,
   importRequested,
   importRequestTaken,
+  pageParamsChanged,
   hideOpenCollectionModal,
   homePathLoaded,
   folderPickStarted,
@@ -60,6 +61,7 @@ describe('openCollectionModal slice', () => {
       importLoadId: null,
       pageBusy: false,
       importRequest: null,
+      pageParams: {},
       homePath: null,
       chooseFolder: { status: 'idle', searchId: null, searchLabel: null, origin: CHOOSE_FOLDER_ORIGIN, result: null },
       recents: { status: 'idle', loadId: null, items: [], error: null },
@@ -304,6 +306,27 @@ describe('openCollectionModal slice', () => {
 
     it('drops the request when the modal closes', () => {
       expect(importRequest([importRequested({ files }), hideOpenCollectionModal()])).toBeNull();
+    });
+  });
+
+  describe('pageParams', () => {
+    const gitParams = { tabId: 'git-url', url: 'https://github.com/acme/api' };
+    const pageParams = (actions) => applyActions([showOpenCollectionModal(OPEN_COLLECTION_PAGE.IMPORT), ...actions]).pageParams;
+
+    it('keeps the latest params of each page with the key of the request', () => {
+      expect(pageParams([
+        pageParamsChanged({ page: OPEN_COLLECTION_PAGE.GIT, key: 'request-1', params: gitParams }),
+        pageParamsChanged({ page: OPEN_COLLECTION_PAGE.GIT, key: 'request-2', params: { ...gitParams, url: 'git@github.com:acme/web.git' } })
+      ])).toEqual({
+        [OPEN_COLLECTION_PAGE.GIT]: { key: 'request-2', params: { ...gitParams, url: 'git@github.com:acme/web.git' } }
+      });
+    });
+
+    it('drops the params when the modal closes', () => {
+      expect(pageParams([
+        pageParamsChanged({ page: OPEN_COLLECTION_PAGE.GIT, key: 'request-1', params: gitParams }),
+        hideOpenCollectionModal()
+      ])).toEqual({});
     });
   });
 

@@ -32,6 +32,7 @@ const initialState = {
   importLoadId: null,
   pageBusy: false,
   importRequest: null,
+  pageParams: {},
   homePath: null,
   chooseFolder: {
     status: 'idle',
@@ -125,6 +126,10 @@ export const openCollectionModalSlice = createSlice({
     },
     importRequestTaken: (state) => {
       state.importRequest = null;
+    },
+    pageParamsChanged: (state, action) => {
+      const { page, key, params } = action.payload;
+      state.pageParams[page] = { key, params };
     },
     collectionsOpeningStarted: (state, action) => {
       state.openingId = action.payload;
@@ -244,6 +249,7 @@ export const {
   importLoadEnded,
   importRequested,
   importRequestTaken,
+  pageParamsChanged,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
   pageBusyChanged,

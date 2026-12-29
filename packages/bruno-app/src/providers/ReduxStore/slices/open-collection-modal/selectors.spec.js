@@ -3,6 +3,7 @@ import {
   selectFolderListForPage,
   selectIsOnFolderSearchOrigin,
   selectMyComputerCollections,
+  selectPageParams,
   selectSearchWholeComputer
 } from './selectors';
 
@@ -93,5 +94,18 @@ describe('selectIsOnFolderSearchOrigin', () => {
   it('is false on any other page', () => {
     expect(selectIsOnFolderSearchOrigin(pageState(OPEN_COLLECTION_PAGE.IMPORT, OPEN_COLLECTION_PAGE.CHOOSE_FOLDER))).toBe(false);
     expect(selectIsOnFolderSearchOrigin(pageState(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, OPEN_COLLECTION_PAGE.IMPORT))).toBe(false);
+  });
+});
+
+describe('selectPageParams', () => {
+  const request = { key: 'request-1', params: { tabId: 'git-url', url: 'https://github.com/acme/api' } };
+  const paramsState = (pageParams) => ({ openCollectionModal: { pageParams } });
+
+  it('gives the request stored for the page', () => {
+    expect(selectPageParams(paramsState({ [OPEN_COLLECTION_PAGE.GIT]: request }), OPEN_COLLECTION_PAGE.GIT)).toBe(request);
+  });
+
+  it('gives null for a page with no request', () => {
+    expect(selectPageParams(paramsState({ [OPEN_COLLECTION_PAGE.GIT]: request }), OPEN_COLLECTION_PAGE.IMPORT)).toBeNull();
   });
 });
