@@ -41,7 +41,7 @@ test.describe('Open collection modal: Import routes workspace and collection fil
 
     await test.step('Verify the header names the picked file and Import stays marked in the menu', async () => {
       await expect(openCollectionModal.pageTitle()).toHaveText('Selected file');
-      await expect(openCollectionModal.root().getByText(/workspace\.yml$/)).toBeVisible();
+      await expect(openCollectionModal.pageDescription(/workspace\.yml$/)).toBeVisible();
       await expect(openCollectionModal.backButton()).toBeVisible();
       await expect(openCollectionModal.menuItem('import')).toHaveAttribute('aria-current', 'page');
     });
