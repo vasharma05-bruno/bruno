@@ -15,9 +15,10 @@ const ChooseFolderNote = () => {
   const importFrom = useImportHandoff();
   const isAddingToSearchRef = useRef(false);
   const result = useSelector((state) => state.openCollectionModal.chooseFolder.result);
+  const isOnOriginPage = useSelector((state) => state.openCollectionModal.page === state.openCollectionModal.chooseFolder.origin.page);
   const note = result?.note;
 
-  if (!note) {
+  if (!note || !isOnOriginPage) {
     return null;
   }
 

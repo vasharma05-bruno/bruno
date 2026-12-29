@@ -37,6 +37,7 @@ const initialState = {
     status: 'idle',
     searchId: null,
     searchLabel: null,
+    origin: { page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null },
     result: null
   },
   recents: {
@@ -78,15 +79,21 @@ export const openCollectionModalSlice = createSlice({
       state.chooseFolder.status = 'picking';
     },
     folderSearchStarted: (state, action) => {
-      state.chooseFolder.status = 'searching';
-      state.chooseFolder.searchId = action.payload.searchId;
-      state.chooseFolder.searchLabel = action.payload.searchLabel;
+      const { chooseFolder } = state;
+      const { searchId, searchLabel, origin } = action.payload;
+      if (origin.page !== chooseFolder.origin.page) {
+        chooseFolder.result = null;
+      }
+      chooseFolder.status = 'searching';
+      chooseFolder.searchId = searchId;
+      chooseFolder.searchLabel = searchLabel;
+      chooseFolder.origin = origin;
     },
     folderSearchFinished: (state, action) => {
       if (action.payload.searchId !== state.chooseFolder.searchId) {
         return;
       }
-      state.chooseFolder = { ...initialState.chooseFolder, result: action.payload.result };
+      state.chooseFolder = { ...initialState.chooseFolder, origin: state.chooseFolder.origin, result: action.payload.result };
     },
     folderPickEnded: (state) => {
       state.chooseFolder.status = 'idle';
@@ -105,6 +112,7 @@ export const openCollectionModalSlice = createSlice({
     },
     folderResultCleared: (state) => {
       state.chooseFolder.result = null;
+      state.chooseFolder.origin = initialState.chooseFolder.origin;
     },
     importLoadStarted: (state, action) => {
       state.importLoadId = action.payload;

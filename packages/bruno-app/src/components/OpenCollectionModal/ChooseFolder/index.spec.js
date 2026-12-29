@@ -68,6 +68,8 @@ const renderPage = ({ preferences = {}, chooseFolder = {}, openCollectionPaths =
   return store;
 };
 
+const IMPORT_ORIGIN = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' };
+
 const rows = () => screen.getAllByTestId('choose-folder-row');
 const rowNames = () => screen.getAllByTestId('choose-folder-row-name').map((name) => name.textContent);
 const rowFor = (name) => rows().find((row) => within(row).getByTestId('choose-folder-row-name').textContent === name);
@@ -151,6 +153,20 @@ describe('ChooseFolder', () => {
     expect(screen.queryByTestId('choose-folder-list')).not.toBeInTheDocument();
   });
 
+  it('keeps the drop zone when the list was found from another page', () => {
+    renderPage({ chooseFolder: { origin: IMPORT_ORIGIN, result: listResult } });
+
+    expect(screen.getByTestId('choose-folder-drop-zone')).toBeInTheDocument();
+    expect(screen.queryByTestId('choose-folder-row')).not.toBeInTheDocument();
+  });
+
+  it('shows no search in progress for a search started from another page', () => {
+    renderPage({ chooseFolder: { status: 'searching', searchId: 'search-3', searchLabel: 'team', origin: IMPORT_ORIGIN } });
+
+    expect(screen.queryByTestId('open-collection-busy')).not.toBeInTheDocument();
+    expect(screen.getByTestId('choose-folder-drop-zone').closest('.choose-folder-content')).not.toHaveAttribute('inert');
+  });
+
   it('lists the collections found by path, without any way to choose more folders', () => {
     const collections = [{ path: '/work/zeta', name: 'Zeta' }, { path: '/work/api', name: 'API' }];
     renderPage({ chooseFolder: { result: { ...listResult, collections, preselect: [] } } });
@@ -207,7 +223,7 @@ describe('ChooseFolder', () => {
     expect(link).toHaveFocus();
 
     act(() => {
-      store.dispatch(folderSearchStarted({ searchId: 'search-4', searchLabel: 'work' }));
+      store.dispatch(folderSearchStarted({ searchId: 'search-4', searchLabel: 'work', origin: closedModal.chooseFolder.origin }));
     });
     expect(screen.getByTestId('open-collection-busy-cancel')).toHaveFocus();
     fireEvent.click(screen.getByTestId('open-collection-busy-cancel'));

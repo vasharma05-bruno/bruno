@@ -451,6 +451,16 @@ describe('open collection modal actions', () => {
       expect(modalState(store).chooseFolder).toMatchObject({ status: 'searching', searchLabel: 'api' });
     });
 
+    it('marks the search as coming from Choose folder', () => {
+      searchReturns(new Promise(() => {}));
+      const importOrigin = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' };
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { ...closedModal.chooseFolder, origin: importOrigin }) });
+
+      store.dispatch(findCollectionsInFolders(['/work/api']));
+
+      expect(modalState(store).chooseFolder.origin).toEqual({ page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null });
+    });
+
     it('opens a picked collection and closes the modal', async () => {
       searchReturns(Promise.resolve(pickedCollection));
       openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
@@ -576,6 +586,20 @@ describe('open collection modal actions', () => {
 
       expect(callIpc).toHaveBeenCalledWith(CANCEL_SEARCH, { requestId: searchId });
       expect(modalState(store)).toMatchObject({ page: OPEN_COLLECTION_PAGE.RECENTS, chooseFolder: { status: 'idle', searchId: null, result: null } });
+    });
+
+    it('keeps a search running while the page it came from is opened again, and cancels it on any other page', () => {
+      const importOrigin = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' };
+      const chooseFolder = { ...closedModal.chooseFolder, status: 'searching', searchId: 'search-1', searchLabel: 'team', origin: importOrigin };
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT, chooseFolder) });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
+      expect(callIpc).not.toHaveBeenCalledWith(CANCEL_SEARCH, expect.anything());
+      expect(modalState(store).chooseFolder).toMatchObject({ status: 'searching', searchId: 'search-1' });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
+      expect(callIpc).toHaveBeenCalledWith(CANCEL_SEARCH, { requestId: 'search-1' });
+      expect(modalState(store).chooseFolder).toMatchObject({ status: 'idle', searchId: null });
     });
 
     it('does not open a collection the search found after the user moved to another page', async () => {

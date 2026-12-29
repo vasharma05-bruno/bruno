@@ -1,4 +1,5 @@
-import { selectMyComputerCollections, selectSearchWholeComputer } from './selectors';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
+import { selectFolderListForPage, selectMyComputerCollections, selectSearchWholeComputer } from './selectors';
 
 const api = { path: '/work/api', name: 'API', mtime: 1700000000000, locationId: '/work' };
 const billing = { path: '/work/billing', name: 'Billing', mtime: 1700000001000, locationId: '/work' };
@@ -46,5 +47,30 @@ describe('selectSearchWholeComputer', () => {
     [false, {}]
   ])('is %s for the preferences %j', (expected, preferences) => {
     expect(selectSearchWholeComputer({ app: { preferences } })).toBe(expected);
+  });
+});
+
+describe('selectFolderListForPage', () => {
+  const listResult = { id: 'search-1', type: 'list', collections: [api], folders: ['/work'], preselect: [], note: null };
+  const messageResult = { id: 'search-2', type: 'message', note: { tone: 'info', text: 'notes isn’t a Bruno collection.' } };
+  const folderState = (page, result) => ({
+    openCollectionModal: { chooseFolder: { origin: { page, filePath: null }, result } }
+  });
+
+  it('gives the found list to the page the search ran from', () => {
+    expect(selectFolderListForPage(folderState(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, listResult), OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)).toBe(listResult);
+    expect(selectFolderListForPage(folderState(OPEN_COLLECTION_PAGE.IMPORT, listResult), OPEN_COLLECTION_PAGE.IMPORT)).toBe(listResult);
+  });
+
+  it('gives no list to any other page', () => {
+    expect(selectFolderListForPage(folderState(OPEN_COLLECTION_PAGE.IMPORT, listResult), OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)).toBeNull();
+    expect(selectFolderListForPage(folderState(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, listResult), OPEN_COLLECTION_PAGE.IMPORT)).toBeNull();
+  });
+
+  it.each([
+    ['a message', messageResult],
+    ['no result', null]
+  ])('gives no list when the search left %s', (_name, result) => {
+    expect(selectFolderListForPage(folderState(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, result), OPEN_COLLECTION_PAGE.CHOOSE_FOLDER)).toBeNull();
   });
 });

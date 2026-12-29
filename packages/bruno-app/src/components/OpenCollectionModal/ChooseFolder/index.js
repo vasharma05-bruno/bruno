@@ -1,39 +1,26 @@
-import { useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { IconFolder } from '@tabler/icons';
-import {
-  cancelCollectionSearch,
-  closeOpenCollectionModal,
-  openCollectionsFromModal,
-  pickCollectionFolders
-} from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
-import { selectHomePath } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { cancelCollectionSearch, pickCollectionFolders } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { selectFolderListForPage } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import useKeybindingDisplayText from 'hooks/useKeybindingDisplayText';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import BusyOverlay from '../BusyOverlay';
-import CollectionList from '../CollectionList';
 import DropZone from '../DropZone';
-import EmptyState from '../EmptyState';
+import FolderCollectionList from '../FolderCollectionList';
 import { focusWhenFocusIsLost } from '../utils/focus';
 import StyledWrapper from './StyledWrapper';
 
-const byPath = (a, b) => a.path.localeCompare(b.path);
-
 const ChooseFolder = () => {
   const dispatch = useDispatch();
-  const { status, searchLabel, result } = useSelector((state) => state.openCollectionModal.chooseFolder);
-  const homePath = useSelector(selectHomePath);
+  const { status, searchLabel, origin } = useSelector((state) => state.openCollectionModal.chooseFolder);
+  const folderList = useSelector((state) => selectFolderListForPage(state, OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
   const chooseFolderShortcut = useKeybindingDisplayText()('openCollection');
-  const foundCollections = useMemo(
-    () => (result?.type === 'list' ? [...result.collections].sort(byPath) : []),
-    [result]
-  );
 
   const pickFolders = () => dispatch(pickCollectionFolders());
-  const isSearching = status === 'searching';
+  const isSearching = status === 'searching' && origin.page === OPEN_COLLECTION_PAGE.CHOOSE_FOLDER;
 
   const renderContent = () => {
-    if (result?.type !== 'list') {
+    if (!folderList) {
       return (
         <div className="choose-folder-start">
           <DropZone
@@ -61,23 +48,7 @@ const ChooseFolder = () => {
         </div>
       );
     }
-    if (foundCollections.length === 0) {
-      return <EmptyState icon={IconFolder} title="No collections found in this folder" data-testid="choose-folder-empty" />;
-    }
-    return (
-      <CollectionList
-        key={result.id}
-        collections={foundCollections}
-        homePath={homePath}
-        initialSelectedPaths={result.preselect}
-        searchPlaceholder={`Search ${countOf(foundCollections.length, 'collection')}`}
-        autoFocusSearch={false}
-        showSelectAll
-        testIdPrefix="choose-folder"
-        onOpen={(paths) => dispatch(openCollectionsFromModal(paths))}
-        onCancel={() => dispatch(closeOpenCollectionModal())}
-      />
-    );
+    return <FolderCollectionList result={folderList} testIdPrefix="choose-folder" />;
   };
 
   return (

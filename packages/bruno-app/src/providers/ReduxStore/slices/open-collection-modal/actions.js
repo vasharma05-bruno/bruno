@@ -169,14 +169,14 @@ export const openWorkspaceFromModal = (workspacePath) => async (dispatch, getSta
   dispatch(closeOpenCollectionModal());
 };
 
-export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => async (dispatch, getState) => {
+const searchFolders = (folderPaths, droppedFileCount, origin) => async (dispatch, getState) => {
   const { searchId: runningSearchId } = getState().openCollectionModal.chooseFolder;
   if (runningSearchId) {
     cancelSearchInMain(runningSearchId);
   }
 
   const searchId = uuid();
-  dispatch(folderSearchStarted({ searchId, searchLabel: getSearchLabel(folderPaths) }));
+  dispatch(folderSearchStarted({ searchId, searchLabel: getSearchLabel(folderPaths), origin }));
   const isCurrentSearch = () => getState().openCollectionModal.chooseFolder.searchId === searchId;
 
   let searchResult;
@@ -217,6 +217,9 @@ export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => a
     await dispatch(openCollectionsFromModal(outcome.paths));
   }
 };
+
+export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) =>
+  searchFolders(folderPaths, droppedFileCount, { page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null });
 
 export const cancelCollectionSearch = () => (dispatch, getState) => {
   cancelSearchInMain(getState().openCollectionModal.chooseFolder.searchId);
@@ -415,7 +418,7 @@ const loadHomePath = () => async (dispatch) => {
 export const openCollectionModal = (page, { pickFolders = false } = {}) => (dispatch, getState) => {
   const { isOpen, chooseFolder, myComputer, homePath } = getState().openCollectionModal;
   const isFirstMyComputerVisit = page === OPEN_COLLECTION_PAGE.MY_COMPUTER && myComputer.status === 'idle';
-  if (page !== OPEN_COLLECTION_PAGE.CHOOSE_FOLDER && chooseFolder.searchId) {
+  if (page !== chooseFolder.origin.page && chooseFolder.searchId) {
     dispatch(cancelCollectionSearch());
   }
   dispatch(isOpen ? showOpenCollectionPage(page) : showOpenCollectionModal(page));

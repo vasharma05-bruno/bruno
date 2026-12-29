@@ -436,6 +436,19 @@ describe('OpenCollectionModal', () => {
       expect(screen.queryByTestId('open-collection-back')).not.toBeInTheDocument();
     });
 
+    it('keeps the page header when the list was found from another page', () => {
+      const result = { id: 'search-1', type: 'list', collections: [{ path: '/work/team/api', name: 'API' }], folders: ['/work/team'], preselect: [], note: null };
+      const store = createStore({
+        isOpen: true,
+        page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER,
+        chooseFolder: { ...closedState.chooseFolder, origin: { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' }, result }
+      });
+      renderWithStore(<OpenCollectionModal />, store);
+
+      expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Choose folder');
+      expect(screen.queryByTestId('open-collection-back')).not.toBeInTheDocument();
+    });
+
     it('counts the folders when several were picked', () => {
       renderFoundList({
         collections: [{ path: '/work/a/one', name: 'One' }, { path: '/work/b/two', name: 'Two' }, { path: '/work/b/three', name: 'Three' }],
