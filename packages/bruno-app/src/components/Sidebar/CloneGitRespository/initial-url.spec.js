@@ -217,6 +217,33 @@ describe('CloneGitRepository initialRefPath', () => {
     expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('1 of 2 selected');
   });
 
+  it('selects the root collection of a linked root-level bruno.json after the scan', async () => {
+    collectionSearchResult.collections = [{ name: 'api', path: CLONED_PATH }];
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'main' });
+    await listBranches();
+
+    expect(folderHint()).toHaveTextContent('Collections in the repository root will be selected after cloning.');
+
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ branch: 'main' }));
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('1 of 1 selected');
+  });
+
+  it('selects every collection for a link to a branch with no folder', async () => {
+    collectionSearchResult.collections = collectionsAt('billing', 'orders/api');
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'feature/login' });
+    await listBranches();
+
+    expect(branchSelect()).toHaveTextContent('feature/login');
+    expect(folderHint()).toHaveTextContent('Collections in the repository root will be selected after cloning.');
+
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ branch: 'feature/login' }));
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('2 of 2 selected');
+  });
+
   it('drops the link\'s branch and folder when the URL is changed', async () => {
     collectionSearchResult.collections = collectionsAt('collections/api');
     renderFlow({ initialUrl: LINK_URL, initialRefPath: 'feature/login/collections/api' });
@@ -267,10 +294,13 @@ describe('CloneGitRepository initialRefPath', () => {
     expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('1 of 2 selected');
   });
 
-  it('selects nothing after the scan without a ref path', async () => {
+  it.each([
+    ['a plain repository link', { initialUrl: LINK_URL }],
+    ['a typed URL without an initial ref path', { url: LINK_URL }]
+  ])('selects nothing after the scan for %s', async (_, props) => {
     collectionSearchResult.collections = collectionsAt('collections/api');
-    renderFlow({ initialUrl: LINK_URL });
-    await listBranches();
+    renderFlow(props);
+    await advance(500);
 
     expect(folderHint()).toBeNull();
     await clone();

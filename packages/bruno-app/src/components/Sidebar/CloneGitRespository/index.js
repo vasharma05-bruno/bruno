@@ -151,7 +151,8 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     );
   };
 
-  const findClonedCollections = async (targetPath, folderPath) => {
+  // linkFolderPath is null when no link target applies; '' means the repository root.
+  const findClonedCollections = async (targetPath, linkFolderPath) => {
     scanInProgress();
     try {
       const scanResult = await dispatch(findCollectionsInClonedRepository(targetPath));
@@ -159,8 +160,8 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
       const items = scanResult?.items || [];
       setCollectionPaths(items);
       setSkippedCollectionPaths(scanResult?.skippedItems || []);
-      if (folderPath) {
-        setSelectedCollectionPaths(getCollectionPathsInFolder(items, path.join(targetPath, folderPath)));
+      if (linkFolderPath !== null) {
+        setSelectedCollectionPaths(getCollectionPathsInFolder(items, path.join(targetPath, linkFolderPath)));
       }
     } catch (err) {
       scanError();
@@ -193,7 +194,8 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
   const activeBranchListing = useBranchListing(formik.values.repositoryUrl.trim(), { canList: canListBranches });
   const httpsRepositoryUrl = activeBranchListing.sshAccessMissing ? toHttpsRepositoryUrl(formik.values.repositoryUrl) : null;
   // The link's branch and folder only apply while the URL is still the one the link gave.
-  const linkTarget = initialRefPath && formik.values.repositoryUrl.trim() === initialUrl.trim()
+  const linkApplies = Boolean(initialRefPath) && formik.values.repositoryUrl.trim() === initialUrl.trim();
+  const linkTarget = linkApplies
     ? resolveGitRefPath(initialRefPath, activeBranchListing.branches)
     : NO_LINK_TARGET;
   const selectedBranch = formik.values.branch || linkTarget.branch || activeBranchListing.defaultBranch;
@@ -240,7 +242,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
   };
 
   const cloneAndScan = async ({ url, sshKeyName }) => {
-    const { folderPath } = linkTarget;
+    const linkFolderPath = linkApplies ? linkTarget.folderPath : null;
     onBusyChange(true);
     setView('progress');
     cloneInProgress();
@@ -259,7 +261,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
       cloneFinished();
       setClonedPath(targetPath);
       dispatch(removeGitOperationProgress(processUid));
-      await findClonedCollections(targetPath, folderPath);
+      await findClonedCollections(targetPath, linkFolderPath);
     } catch (err) {
       dispatch(removeGitOperationProgress(processUid));
       await handleCloneFailure(url, err);
@@ -504,9 +506,11 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   nothingFoundMessage="No branches match your search"
                   data-testid="clone-git-repository-branch-select"
                 />
-                {linkTarget.folderPath && !activeBranchListing.loading && (
+                {linkApplies && !activeBranchListing.loading && (
                   <div className="text-muted text-xs mt-1" data-testid="clone-git-repository-folder-hint">
-                    Collections in {linkTarget.folderPath} will be selected after cloning.
+                    {linkTarget.folderPath
+                      ? `Collections in ${linkTarget.folderPath} will be selected after cloning.`
+                      : 'Collections in the repository root will be selected after cloning.'}
                   </div>
                 )}
                 {activeBranchListing.sshAccessMissing ? (
