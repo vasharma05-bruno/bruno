@@ -133,6 +133,7 @@ const OpenCollectionDialog = () => {
   const homePath = useSelector(selectHomePath);
   const page = findOpenCollectionPage(pageId);
   const folderList = useSelector((state) => selectFolderListForPage(state, page.id));
+  const searchedFilePath = useSelector((state) => state.openCollectionModal.chooseFolder.origin.filePath);
   const menuPage = page.parent ? findOpenCollectionPage(page.parent) : page;
   const SubPage = page.parent ? page.component : null;
   const Subtitle = page.subtitle;
@@ -169,14 +170,22 @@ const OpenCollectionDialog = () => {
     queueMicrotask(() => focusWhenFocusIsLost(getTabbableElements(menuPageSlotRef.current)[0]));
   };
 
+  const getFolderListHeader = () => {
+    const onBack = () => dispatch(folderResultCleared());
+    if (searchedFilePath) {
+      return { title: 'Selected file', description: tildify(searchedFilePath, homePath), onBack };
+    }
+    return {
+      title: folderList.folders.length === 1 ? 'Selected folder' : 'Selected folders',
+      description: `${countOf(folderList.collections.length, 'collection')} found in ${
+        folderList.folders.length === 1 ? tildify(folderList.folders[0], homePath) : countOf(folderList.folders.length, 'folder')
+      }`,
+      onBack
+    };
+  };
+
   const header = folderList
-    ? {
-        title: folderList.folders.length === 1 ? 'Selected folder' : 'Selected folders',
-        description: `${countOf(folderList.collections.length, 'collection')} found in ${
-          folderList.folders.length === 1 ? tildify(folderList.folders[0], homePath) : countOf(folderList.folders.length, 'folder')
-        }`,
-        onBack: () => dispatch(folderResultCleared())
-      }
+    ? getFolderListHeader()
     : { title: page.title, description: Subtitle ? <Subtitle /> : page.description, onBack: page.parent ? goBack : undefined };
 
   return (

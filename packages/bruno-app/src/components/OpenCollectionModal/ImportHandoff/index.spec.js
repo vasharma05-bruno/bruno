@@ -5,6 +5,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import toast from 'react-hot-toast';
 import { importCollection, importCollectionFromZip } from 'providers/ReduxStore/slices/collections/actions';
 import { isDirectory } from 'utils/filesystem';
+import { callIpc } from 'utils/common/ipc';
 import { readImportableFiles } from 'utils/importers/import-sources';
 import openCollectionModalReducer, { importRequested } from 'providers/ReduxStore/slices/open-collection-modal';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
@@ -23,6 +24,7 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   importCollectionFromZip: jest.fn()
 }));
 jest.mock('utils/filesystem', () => ({ isDirectory: jest.fn() }));
+jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
 jest.mock('utils/importers/import-sources', () => ({
   ...jest.requireActual('utils/importers/import-sources'),
   readImportableFiles: jest.fn()
@@ -144,6 +146,23 @@ describe('ImportHandoff', () => {
 
     await click('Close workspace import');
 
+    expect(screen.queryByTestId('import-workspace-modal')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Open collection modal open and searches the folder of a picked workspace.yml, with no import dialog', async () => {
+    callIpc.mockReturnValue(new Promise(() => {}));
+    const store = renderHandoff({ type: 'folder-root-file', filePath: '/work/team/workspace.yml' });
+
+    await click('Start');
+
+    expect(isModalOpen(store)).toBe(true);
+    expect(callIpc).toHaveBeenCalledWith('renderer:collection-search:find-in-folders', { requestId: expect.any(String), paths: ['/work/team'] });
+    expect(store.getState().openCollectionModal.chooseFolder).toMatchObject({
+      status: 'searching',
+      origin: { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' }
+    });
+    expect(screen.queryByTestId('location-modal')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bulk-modal')).not.toBeInTheDocument();
     expect(screen.queryByTestId('import-workspace-modal')).not.toBeInTheDocument();
   });
 

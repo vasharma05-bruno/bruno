@@ -4,6 +4,7 @@ import { isOpenCollection } from './opencollection';
 import { isOpenApiSpec } from './openapi-collection';
 import { isPostmanCollection } from './postman-collection';
 import { isWSDLCollection } from './wsdl-collection';
+import brunoPath from 'utils/common/path';
 
 /**
  * @typedef {Object} ImportCandidate
@@ -16,13 +17,15 @@ import { isWSDLCollection } from './wsdl-collection';
  * @typedef {{ type: 'collection', format: 'openapi'|'wsdl'|'postman'|'insomnia'|'opencollection'|'bruno'|'bruno-zip', rawData: unknown, filePath?: string, rawContent?: string, sourceUrl?: string }} CollectionImportResult
  * @typedef {{ type: 'multiple', filesData: Array<Object>, skippedFileNames: string[] }} MultipleImportResult
  * @typedef {{ type: 'workspace-zip', file: { name: string, path: string } }} WorkspaceZipImportResult
- * @typedef {CollectionImportResult|MultipleImportResult|WorkspaceZipImportResult} ImportResult
+ * @typedef {{ type: 'folder-root-file', filePath: string }} FolderRootFileImportResult
+ * @typedef {CollectionImportResult|MultipleImportResult|WorkspaceZipImportResult|FolderRootFileImportResult} ImportResult
  */
 
 export const IMPORT_RESULT = Object.freeze({
   COLLECTION: 'collection',
   MULTIPLE: 'multiple',
-  WORKSPACE_ZIP: 'workspace-zip'
+  WORKSPACE_ZIP: 'workspace-zip',
+  FOLDER_ROOT_FILE: 'folder-root-file'
 });
 
 export const IMPORT_ERROR_CODE = Object.freeze({
@@ -59,11 +62,31 @@ const detectImportFormat = (data) => IMPORT_FORMATS.find(([, matches]) => matche
 // Format checks read properties of the data, so content that failed to parse must not reach them.
 const hasContent = (data) => data !== undefined && data !== null;
 
+// The file that makes its folder a workspace or a collection: opening that folder is what the user wants.
+const FOLDER_ROOT_FILES = new Map([
+  ['workspace.yml', (data) => isWorkspaceFile(data)],
+  ['opencollection.yml', (data) => isOpenCollection(data) && data.bundled === false && !isWorkspaceFile(data)],
+  ['bruno.json', (data) => data.type === 'collection' && typeof data.name === 'string']
+]);
+
+const isFolderRootFile = ({ data, filePath }) => {
+  if (!filePath || !hasContent(data)) {
+    return false;
+  }
+  const matchesRootFile = FOLDER_ROOT_FILES.get(brunoPath.basename(filePath));
+  return Boolean(matchesRootFile && matchesRootFile(data));
+};
+
 const IMPORT_DETECTORS = [
   {
     type: IMPORT_RESULT.COLLECTION,
     matches: ({ data }) => hasContent(data) && Boolean(detectImportFormat(data)),
     toResult: ({ data }) => ({ type: IMPORT_RESULT.COLLECTION, format: detectImportFormat(data), rawData: data })
+  },
+  {
+    type: IMPORT_RESULT.FOLDER_ROOT_FILE,
+    matches: isFolderRootFile,
+    toResult: ({ filePath }) => ({ type: IMPORT_RESULT.FOLDER_ROOT_FILE, filePath })
   }
 ];
 

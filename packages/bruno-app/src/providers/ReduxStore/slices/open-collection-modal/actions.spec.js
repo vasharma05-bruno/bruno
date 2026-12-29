@@ -21,6 +21,7 @@ import {
   addSearchFolders,
   cancelCollectionSearch,
   closeOpenCollectionModal,
+  findCollectionsForImportedFile,
   findCollectionsInFolders,
   loadImportableFiles,
   loadImportFiles,
@@ -690,6 +691,84 @@ describe('open collection modal actions', () => {
 
       expect(toast.error).toHaveBeenCalledWith('Could not inspect that folder');
       expect(modalState(store).chooseFolder.status).toBe('idle');
+    });
+  });
+
+  describe('findCollectionsForImportedFile', () => {
+    const importOrigin = (filePath) => ({ page: OPEN_COLLECTION_PAGE.IMPORT, filePath });
+
+    it('searches the folder the file is in and marks the search as coming from Import', () => {
+      searchReturns(new Promise(() => {}));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(findCollectionsForImportedFile('/work/team/workspace.yml'));
+
+      expect(callsTo(FIND_IN_FOLDERS)).toEqual([[FIND_IN_FOLDERS, { requestId: expect.any(String), paths: ['/work/team'] }]]);
+      expect(modalState(store).chooseFolder).toMatchObject({
+        status: 'searching',
+        searchLabel: 'team',
+        origin: importOrigin('/work/team/workspace.yml')
+      });
+    });
+
+    it('lists the collections of a workspace with the note to open it as a workspace, and keeps the Import origin', async () => {
+      searchReturns(Promise.resolve(folderResult(
+        [{ path: '/work/team', status: 'workspace', collectionPaths: ['/work/team/api', '/work/team/docs'], importableFiles: [] }],
+        [{ path: '/work/team/api', name: 'API' }, { path: '/work/team/docs', name: 'Docs' }]
+      )));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      await store.dispatch(findCollectionsForImportedFile('/work/team/workspace.yml'));
+
+      expect(modalState(store)).toMatchObject({
+        isOpen: true,
+        page: OPEN_COLLECTION_PAGE.IMPORT,
+        chooseFolder: {
+          status: 'idle',
+          origin: importOrigin('/work/team/workspace.yml'),
+          result: {
+            type: 'list',
+            collections: [{ path: '/work/team/api', name: 'API' }, { path: '/work/team/docs', name: 'Docs' }],
+            note: { workspacePath: '/work/team' }
+          }
+        }
+      });
+    });
+
+    it('opens the collection a picked bruno.json belongs to', async () => {
+      searchReturns(Promise.resolve(pickedCollection));
+      openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      await store.dispatch(findCollectionsForImportedFile('/work/api/bruno.json'));
+
+      expect(callsTo(FIND_IN_FOLDERS)[0][1]).toMatchObject({ paths: ['/work/api'] });
+      expect(openMultipleCollections).toHaveBeenCalledWith(['/work/api'], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
+      expect(modalState(store).isOpen).toBe(false);
+    });
+
+    it('switches to the collection when its opencollection.yml is picked while it is open', async () => {
+      searchReturns(Promise.resolve(folderResult(
+        [{ path: '/work/open', status: 'collection', collectionPaths: ['/work/open'], importableFiles: [] }],
+        [{ path: '/work/open', name: 'Open One' }]
+      )));
+      const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      await store.dispatch(findCollectionsForImportedFile('/work/open/opencollection.yml'));
+
+      expect(openMultipleCollections).not.toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith('Open One is already open');
+      expect(dispatchedActions).toContainEqual(expandCollection('collection-1'));
+      expect(modalState(store).isOpen).toBe(false);
+    });
+
+    it('clears a Choose folder list when it starts, so that list does not show on Import', () => {
+      searchReturns(new Promise(() => {}));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT, { ...closedModal.chooseFolder, result: listResult }) });
+
+      store.dispatch(findCollectionsForImportedFile('/work/team/workspace.yml'));
+
+      expect(modalState(store).chooseFolder.result).toBeNull();
     });
   });
 

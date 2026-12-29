@@ -7,6 +7,8 @@ const openCollection = { opencollection: '1.0.0', info: { name: 'Orders' } };
 const brunoExport = { version: '1', name: 'Orders', items: [] };
 const wsdl = '<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"><wsdl:types/></wsdl:definitions>';
 const workspace = { opencollection: '1.0.0', info: { name: 'Petstore', type: 'workspace' }, collections: [] };
+const ownOpenCollection = { ...openCollection, bundled: false };
+const brunoConfig = { version: '1', name: 'Orders', type: 'collection' };
 const WORKSPACE_FILE = 'This is a Bruno workspace file, not a collection. Choose its folder to open the workspace.';
 const WEB_PAGE = 'This URL returned a web page, not a collection export. Use the link to the raw file instead.';
 
@@ -36,6 +38,59 @@ describe('import classifier', () => {
       ['nothing', undefined]
     ])('finds nothing for %s', (_description, data) => {
       expect(findImportResult({ data, text: 'raw', filePath: '/work/file.yml' })).toBeNull();
+    });
+  });
+
+  describe('folder root files', () => {
+    it.each([
+      ['workspace.yml', workspace],
+      ['opencollection.yml', ownOpenCollection],
+      ['bruno.json', brunoConfig]
+    ])('sends a picked %s to its folder', (fileName, data) => {
+      const filePath = `/work/orders/${fileName}`;
+
+      expect(findImportResult({ data, filePath })).toEqual({ type: IMPORT_RESULT.FOLDER_ROOT_FILE, filePath });
+    });
+
+    it.each([
+      ['a workspace file named workspace.json', '/work/petstore/workspace.json', workspace],
+      ['a workspace file named opencollection.yml', '/work/petstore/opencollection.yml', workspace],
+      ['a collection\'s opencollection.yml under another name', '/work/orders/orders.yml', ownOpenCollection],
+      ['a collection\'s bruno.json under another name', '/work/orders/config.json', brunoConfig],
+      ['a bruno.json that is not a collection', '/work/orders/bruno.json', { version: '1', name: 'Orders' }],
+      ['a bruno.json without a name', '/work/orders/bruno.json', { version: '1', type: 'collection' }],
+      ['a workspace.yml that is not a workspace', '/work/petstore/workspace.yml', ownOpenCollection],
+      ['a file named like an object property', '/work/orders/constructor', brunoConfig],
+      ['an empty bruno.json', '/work/orders/bruno.json', null]
+    ])('does not send %s to its folder', (_description, filePath, data) => {
+      expect(findImportResult({ data, filePath })).toBeNull();
+    });
+
+    it.each([
+      ['a workspace', workspace],
+      ['a collection\'s own opencollection.yml', ownOpenCollection],
+      ['a collection\'s bruno.json', brunoConfig]
+    ])('needs a file on disk to send %s to its folder', (_description, data) => {
+      expect(findImportResult({ data, text: JSON.stringify(data) })).toBeNull();
+    });
+
+    it('imports a bundled OpenCollection export named opencollection.yml instead of opening its folder', () => {
+      const bundled = { ...openCollection, bundled: true };
+
+      expect(findImportResult({ data: bundled, filePath: '/work/orders/opencollection.yml' })).toEqual({
+        type: IMPORT_RESULT.COLLECTION,
+        format: 'opencollection',
+        rawData: bundled
+      });
+    });
+
+    it('imports a Bruno export named bruno.json instead of opening its folder', () => {
+      const exported = { ...brunoExport, type: 'collection' };
+
+      expect(findImportResult({ data: exported, filePath: '/work/orders/bruno.json' })).toMatchObject({
+        type: IMPORT_RESULT.COLLECTION,
+        format: 'bruno'
+      });
     });
   });
 

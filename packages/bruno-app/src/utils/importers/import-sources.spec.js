@@ -90,15 +90,28 @@ describe('import sources', () => {
       await expect(readImportFiles([file('orders.yml', exported)])).resolves.toEqual({ type: 'collection', format: 'opencollection', rawData: exported });
     });
 
-    it('treats a collection\'s own opencollection.yml like its bruno.json, as a file it cannot import', async () => {
-      await expect(readImportFiles([file('opencollection.yml', { ...openCollection, bundled: false })])).rejects.toThrow('Unsupported collection format');
-      await expect(readImportFiles([file('bruno.json', { version: '1', name: 'Orders', type: 'collection' })])).rejects.toThrow('Unsupported collection format');
+    it.each([
+      ['a collection\'s own opencollection.yml', 'opencollection.yml', { ...openCollection, bundled: false }],
+      ['a collection\'s bruno.json', 'bruno.json', { version: '1', name: 'Orders', type: 'collection' }],
+      ['a workspace.yml', 'workspace.yml', workspace]
+    ])('sends %s to the folder it belongs to', async (_description, name, data) => {
+      await expect(readImportFiles([file(name, data)])).resolves.toEqual({ type: 'folder-root-file', filePath: `/files/${name}` });
     });
 
     it('skips a collection\'s own opencollection.yml when several files are picked', async () => {
       const result = await readImportFiles([file('orders.json', postman), file('opencollection.yml', { ...openCollection, bundled: false })]);
 
       expect(result).toMatchObject({ type: 'multiple', skippedFileNames: ['opencollection.yml'] });
+    });
+
+    it('skips a workspace.yml and a bruno.json when several files are picked', async () => {
+      const result = await readImportFiles([
+        file('orders.json', postman),
+        file('workspace.yml', workspace),
+        file('bruno.json', { version: '1', name: 'Orders', type: 'collection' })
+      ]);
+
+      expect(result).toMatchObject({ type: 'multiple', skippedFileNames: ['workspace.yml', 'bruno.json'] });
     });
 
     it('says when a file holds nothing usable', async () => {
@@ -138,9 +151,9 @@ describe('import sources', () => {
     });
 
     it.each([
-      ['YAML', 'workspace.yml', 'opencollection: 1.0.0\ninfo:\n  name: Petstore\n  type: workspace\n'],
-      ['JSON', 'workspace.json', JSON.stringify(workspace)]
-    ])('says a %s workspace file is not a collection', async (_format, name, text) => {
+      ['YAML workspace file not named workspace.yml', 'petstore.yml', 'opencollection: 1.0.0\ninfo:\n  name: Petstore\n  type: workspace\n'],
+      ['workspace.json', 'workspace.json', JSON.stringify(workspace)]
+    ])('says a %s is not a collection', async (_format, name, text) => {
       await expect(readImportFiles([file(name, text)])).rejects.toMatchObject({ code: 'workspace-file', message: WORKSPACE_FILE });
     });
 

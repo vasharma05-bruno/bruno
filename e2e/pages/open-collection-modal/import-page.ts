@@ -1,9 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, Page } from '../../playwright';
+import { buildCollectionListLocators } from './collection-list';
 import { buildOpenCollectionModalLocators, showOpenCollectionModal } from './shell';
 
 export const buildImportPageLocators = (page: Page) => ({
+  ...buildCollectionListLocators(page, 'import-folder'),
   textInput: () => page.getByTestId('import-page-text'),
   loadingSpinner: () => page.getByTestId('import-page-loading'),
   enterHint: () => page.getByTestId('import-page-enter-hint'),
@@ -74,5 +76,27 @@ export const dropImportFiles = async (page: Page, filePaths: string[]) => {
     }, files);
     await buildOpenCollectionModalLocators(page).root().dispatchEvent('drop', { dataTransfer });
     await dataTransfer.dispose();
+  });
+};
+
+// Files made inside the page have no path on disk, so this drops the real files for flows that need their location.
+export const dropImportFilesFromDisk = async (page: Page, filePaths: string[]) => {
+  await test.step(`Drop "${filePaths.map((filePath) => path.basename(filePath)).join('", "')}" from disk on the Open collection modal`, async () => {
+    const box = await buildOpenCollectionModalLocators(page).root().boundingBox();
+    const position = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
+    const data = { items: [], files: filePaths, dragOperationsMask: 1 };
+    const session = await page.context().newCDPSession(page);
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await session.send('Input.dispatchDragEvent', { type, ...position, data });
+    }
+    await session.detach();
+  });
+};
+
+export const openImportListedCollection = async (page: Page, collectionName: string) => {
+  await test.step(`Open "${collectionName}" from its row in the Import list`, async () => {
+    const importPage = buildImportPageLocators(page);
+    await importPage.row(collectionName).hover();
+    await importPage.rowOpenButton(collectionName).click();
   });
 };

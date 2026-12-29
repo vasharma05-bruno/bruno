@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { IconAlertTriangle, IconArrowUpRight, IconDownload, IconLink } from '@tabler/icons';
 import { loadImportFiles, loadImportText } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { selectFolderListForPage } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import DropZone from '../DropZone';
+import FolderCollectionList from '../FolderCollectionList';
 import { useImportHandoff } from '../ImportHandoff';
 import { isDraggingFiles } from '../utils/dropped-items';
 import StyledWrapper from './StyledWrapper';
@@ -28,7 +31,9 @@ const IMPORT_DOCS_URL = 'https://docs.usebruno.com/get-started/import-export-dat
 
 const Import = () => {
   const importFrom = useImportHandoff();
-  const isLoading = useSelector((state) => state.openCollectionModal.importLoadId !== null);
+  const isLoading = useSelector(({ openCollectionModal: { importLoadId, chooseFolder } }) =>
+    importLoadId !== null || (chooseFolder.status === 'searching' && chooseFolder.origin.page === OPEN_COLLECTION_PAGE.IMPORT));
+  const folderList = useSelector((state) => selectFolderListForPage(state, OPEN_COLLECTION_PAGE.IMPORT));
   const [text, setText] = useState('');
   const [isDragOverZone, setIsDragOverZone] = useState(false);
   const fileInput = useRef(null);
@@ -67,6 +72,14 @@ const Import = () => {
     importFrom(loadImportFiles(Array.from(event.target.files)));
     event.target.value = '';
   };
+
+  if (folderList) {
+    return (
+      <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
+        <FolderCollectionList result={folderList} testIdPrefix="import-folder" />
+      </div>
+    );
+  }
 
   return (
     <StyledWrapper>

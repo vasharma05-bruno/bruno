@@ -29,13 +29,22 @@ jest.mock('utils/importers/import-sources', () => ({
 }));
 
 const importData = { type: 'collection', format: 'openapi', rawData: { openapi: '3.0.0' } };
+const IMPORT_ORIGIN = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' };
+const workspaceList = {
+  id: 'search-1',
+  type: 'list',
+  collections: [{ path: '/work/team/docs', name: 'Docs' }, { path: '/work/team/api', name: 'API' }],
+  folders: ['/work/team'],
+  preselect: [],
+  note: { tone: 'info', text: 'These collections are part of the team workspace.', workspacePath: '/work/team' }
+};
 const closedState = openCollectionModalReducer(undefined, { type: 'init' });
 
-const renderPage = () => {
+const renderPage = (chooseFolder = closedState.chooseFolder) => {
   const store = configureStore({
     reducer: { openCollectionModal: openCollectionModalReducer, app: appReducer },
     preloadedState: {
-      openCollectionModal: { ...closedState, isOpen: true, page: OPEN_COLLECTION_PAGE.IMPORT },
+      openCollectionModal: { ...closedState, isOpen: true, page: OPEN_COLLECTION_PAGE.IMPORT, chooseFolder },
       app: { ...appReducer(undefined, { type: 'init' }), preferences: {} }
     }
   });
@@ -232,6 +241,36 @@ describe('Import', () => {
     expect(textField()).toHaveAttribute('readonly');
     expect(screen.getByRole('status', { name: 'Loading' })).toBe(screen.getByTestId('import-page-loading'));
     expect(screen.queryByTestId('import-page-enter-hint')).not.toBeInTheDocument();
+  });
+
+  it('holds the field and shows a spinner in it while it looks for the collections of a picked file', () => {
+    renderPage({ ...closedState.chooseFolder, status: 'searching', searchId: 'search-1', searchLabel: 'team', origin: IMPORT_ORIGIN });
+
+    expect(textField()).toHaveAttribute('readonly');
+    expect(screen.getByTestId('import-page-loading')).toBeInTheDocument();
+  });
+
+  it('does not show a spinner for a search started on Choose folder', () => {
+    renderPage({ ...closedState.chooseFolder, status: 'searching', searchId: 'search-1', searchLabel: 'team' });
+
+    expect(textField()).not.toHaveAttribute('readonly');
+    expect(screen.queryByTestId('import-page-loading')).not.toBeInTheDocument();
+  });
+
+  it('lists the collections found for a picked file instead of the field and drop zone', () => {
+    renderPage({ ...closedState.chooseFolder, origin: IMPORT_ORIGIN, result: workspaceList });
+
+    expect(screen.getByTestId('import-folder-list')).toBeInTheDocument();
+    expect(screen.getByTestId('import-folder-search')).toHaveAttribute('placeholder', 'Search 2 collections');
+    expect(screen.queryByTestId('import-page-text')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-page-drop-zone')).not.toBeInTheDocument();
+  });
+
+  it('keeps the field when the list was found on Choose folder', () => {
+    renderPage({ ...closedState.chooseFolder, result: workspaceList });
+
+    expect(textField()).toBeInTheDocument();
+    expect(screen.queryByTestId('import-folder-list')).not.toBeInTheDocument();
   });
 
   it('shows why it could not load in a toast and keeps the text to try again', async () => {

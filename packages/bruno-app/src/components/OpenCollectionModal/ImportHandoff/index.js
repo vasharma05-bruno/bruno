@@ -8,7 +8,11 @@ import ImportWorkspace from 'components/WorkspaceSidebar/ImportWorkspace';
 import usePostmanPackagePrompt from 'hooks/usePostmanPackagePrompt';
 import { importCollection, importCollectionFromZip } from 'providers/ReduxStore/slices/collections/actions';
 import { importRequestTaken } from 'providers/ReduxStore/slices/open-collection-modal';
-import { closeOpenCollectionModal, loadImportableFiles } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import {
+  closeOpenCollectionModal,
+  findCollectionsForImportedFile,
+  loadImportableFiles
+} from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { formatIpcError } from 'utils/common/error';
 import { isDirectory } from 'utils/filesystem';
 import { IMPORT_RESULT } from 'utils/importers/import-classifier';
@@ -43,6 +47,9 @@ const IMPORT_HANDOFFS = {
   },
   [IMPORT_RESULT.WORKSPACE_ZIP]: {
     renderDialog: (importData, { onClose }) => <ImportWorkspace initialFile={importData.file} onClose={onClose} />
+  },
+  [IMPORT_RESULT.FOLDER_ROOT_FILE]: {
+    route: (result) => findCollectionsForImportedFile(result.filePath)
   }
 };
 
@@ -55,10 +62,16 @@ const ImportHandoff = ({ children }) => {
 
   const importFrom = useCallback(async (loadImportData) => {
     const loaded = await dispatch(loadImportData);
-    if (loaded) {
-      setImportData(loaded);
-      dispatch(closeOpenCollectionModal());
+    if (!loaded) {
+      return;
     }
+    const handoff = IMPORT_HANDOFFS[loaded.type];
+    if (handoff.route) {
+      await dispatch(handoff.route(loaded));
+      return;
+    }
+    setImportData(loaded);
+    dispatch(closeOpenCollectionModal());
   }, [dispatch]);
 
   useEffect(() => {

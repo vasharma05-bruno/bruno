@@ -5,6 +5,7 @@ import { uuid } from 'utils/common';
 import { formatIpcError } from 'utils/common/error';
 import { callIpc } from 'utils/common/ipc';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
+import brunoPath from 'utils/common/path';
 import { selectCollections } from 'src/selectors/collections';
 import { updatePreferences } from 'providers/ReduxStore/slices/app';
 import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections, waitForCollectionInStore } from 'providers/ReduxStore/slices/collections/actions';
@@ -220,6 +221,10 @@ const runFolderSearch = (folderPaths, droppedFileCount, origin) => async (dispat
 
 export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) =>
   runFolderSearch(folderPaths, droppedFileCount, { page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null });
+
+// A workspace.yml, opencollection.yml or bruno.json stands for its folder, so the search runs there and its results show on Import.
+export const findCollectionsForImportedFile = (filePath) =>
+  runFolderSearch([brunoPath.dirname(filePath)], 0, { page: OPEN_COLLECTION_PAGE.IMPORT, filePath });
 
 export const cancelCollectionSearch = () => (dispatch, getState) => {
   cancelSearchInMain(getState().openCollectionModal.chooseFolder.searchId);

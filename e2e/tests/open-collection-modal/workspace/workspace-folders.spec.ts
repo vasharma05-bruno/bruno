@@ -196,12 +196,17 @@ test.describe('Open collection modal: workspace folders and exports', () => {
     });
   });
 
-  test('says a workspace.yml file on Import is not a collection', async ({ createTmpDir }) => {
+  test('says a workspace.json file on Import is not a collection', async ({ createTmpDir }) => {
     const { import: importLocators, toast } = buildCommonLocators(page);
     const workspacePath = writeWorkspace(path.join(await createTmpDir('workspace-file'), 'Petstore'), 'Petstore APIs');
+    const workspaceJsonPath = path.join(workspacePath, 'workspace.json');
     const errorToast = toast.byMessage('This is a Bruno workspace file, not a collection. Choose its folder to open the workspace.');
 
-    await selectImportFiles(page, [path.join(workspacePath, 'workspace.yml')]);
+    await test.step('Save the workspace file as workspace.json', async () => {
+      fs.writeFileSync(workspaceJsonPath, JSON.stringify(yaml.load(fs.readFileSync(path.join(workspacePath, 'workspace.yml'), 'utf8'))));
+    });
+
+    await selectImportFiles(page, [workspaceJsonPath]);
 
     await test.step('Verify the error and that nothing is imported', async () => {
       await expect(errorToast).toBeVisible();

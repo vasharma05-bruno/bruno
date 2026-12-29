@@ -785,6 +785,57 @@ describe('OpenCollectionModal', () => {
     expect(event).toBe(true);
   });
 
+  describe('the header of a list found from a file picked on Import', () => {
+    const importOrigin = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/Users/me/team/workspace.yml' };
+    const result = {
+      id: 'search-1',
+      type: 'list',
+      collections: [{ path: '/Users/me/team/api', name: 'API' }, { path: '/Users/me/team/docs', name: 'Docs' }],
+      folders: ['/Users/me/team'],
+      preselect: [],
+      note: { tone: 'info', text: 'These collections are part of the team workspace.', workspacePath: '/Users/me/team' }
+    };
+
+    const renderImportList = (page = OPEN_COLLECTION_PAGE.IMPORT) => {
+      const store = createStore({
+        isOpen: true,
+        page,
+        homePath: '/Users/me',
+        chooseFolder: { ...closedState.chooseFolder, origin: importOrigin, result }
+      });
+      renderWithStore(<OpenCollectionModal />, store);
+      return store;
+    };
+
+    it('names the picked file, keeps Import marked, and Back returns to the Import page', () => {
+      const store = renderImportList();
+
+      expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Selected file');
+      expect(screen.getByText('~/team/workspace.yml')).toBeInTheDocument();
+      expect(screen.getByTestId('open-collection-menu-item-import')).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByTestId('import-folder-list')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open as workspace' })).toBeInTheDocument();
+      expect(screen.queryByTestId('import-page-text')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('open-collection-back'));
+
+      expect(store.getState().openCollectionModal).toMatchObject({
+        page: OPEN_COLLECTION_PAGE.IMPORT,
+        chooseFolder: { result: null, origin: closedState.chooseFolder.origin }
+      });
+      expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Import');
+      expect(screen.queryByTestId('open-collection-back')).not.toBeInTheDocument();
+      expect(screen.getByTestId('import-page-text')).toBeInTheDocument();
+    });
+
+    it('keeps the Choose folder header and note away from a list found on Import', () => {
+      renderImportList(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER);
+
+      expect(screen.getByTestId('open-collection-page-title')).toHaveTextContent('Choose folder');
+      expect(screen.queryByRole('button', { name: 'Open as workspace' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('page shortcuts', () => {
     const initialApp = appReducer(undefined, { type: 'init' });
     const shortcutModifier = getKeyBindingOS() === 'mac' ? { metaKey: true } : { ctrlKey: true };

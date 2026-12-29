@@ -1,6 +1,6 @@
 import { Page } from '../../playwright';
 
-type CollectionListPrefix = 'choose-folder' | 'recents' | 'my-computer';
+type CollectionListPrefix = 'choose-folder' | 'import-folder' | 'recents' | 'my-computer';
 
 export const buildCollectionListLocators = (page: Page, prefix: CollectionListPrefix) => {
   const rows = () => page.getByTestId(`${prefix}-row`);
