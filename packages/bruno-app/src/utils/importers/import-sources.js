@@ -158,7 +158,7 @@ export const readImportText = async (value) => {
   const text = value.trim();
   const gitLink = parseGitHostLink(text);
   if (gitLink?.type === GIT_HOST_LINK.REPOSITORY) {
-    return { type: IMPORT_RESULT.GIT_REPOSITORY, url: gitLink.url };
+    return { type: IMPORT_RESULT.GIT_REPOSITORY, url: gitLink.url, refPath: gitLink.refPath };
   }
   if (gitLink?.type === GIT_HOST_LINK.FILE) {
     return readImportUrl(gitLink.url);

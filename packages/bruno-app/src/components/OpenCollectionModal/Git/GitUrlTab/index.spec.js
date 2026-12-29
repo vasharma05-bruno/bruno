@@ -24,11 +24,11 @@ const REPOSITORY_URL = 'https://github.com/acme/payments.git';
 
 const createStore = () => configureStore({ reducer: { openCollectionModal: openCollectionModalReducer } });
 
-const renderGitUrlTab = (store = createStore()) => {
+const renderGitUrlTab = (store = createStore(), params = { url: REPOSITORY_URL }) => {
   const closeModal = jest.fn();
   const { unmount } = render(
     <Provider store={store}>
-      <GitUrlTab params={{ url: REPOSITORY_URL }} closeModal={closeModal} />
+      <GitUrlTab params={params} closeModal={closeModal} />
     </Provider>
   );
   return { store, closeModal, unmount };
@@ -46,6 +46,12 @@ describe('GitUrlTab', () => {
 
     expect(mockCloneFormProps.variant).toBe('inline');
     expect(mockCloneFormProps.initialUrl).toBe(REPOSITORY_URL);
+  });
+
+  it('passes the ref path of a pasted folder link to the clone form', () => {
+    renderGitUrlTab(createStore(), { url: REPOSITORY_URL, refPath: 'feature/login/collections/api' });
+
+    expect(mockCloneFormProps.initialRefPath).toBe('feature/login/collections/api');
   });
 
   it('marks the page busy while a clone runs and frees it when the clone ends', () => {

@@ -28,6 +28,7 @@ const GitUrlTab = ({ params, closeModal }) => {
     <CloneGitRepository
       variant="inline"
       initialUrl={params.url}
+      initialRefPath={params.refPath}
       homePath={homePath}
       onClose={closeModal}
       onOpenCollections={(paths) => dispatch(openCollectionsFromModal(paths))}

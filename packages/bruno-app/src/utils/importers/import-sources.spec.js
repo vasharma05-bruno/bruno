@@ -333,16 +333,17 @@ describe('import sources', () => {
 
     describe('with a Git link', () => {
       it.each([
-        ['a GitHub repository page', 'https://github.com/acme/api', 'https://github.com/acme/api'],
-        ['a GitHub folder page', 'https://github.com/acme/api/tree/main/collections', 'https://github.com/acme/api'],
-        ['a GitLab folder page', 'https://gitlab.com/acme/api/-/tree/main/collections', 'https://gitlab.com/acme/api'],
-        ['a Bitbucket folder page', 'https://bitbucket.org/acme/api/src/main/collections', 'https://bitbucket.org/acme/api'],
-        ['a GitHub link to opencollection.yml', 'https://github.com/acme/api/blob/main/orders/opencollection.yml', 'https://github.com/acme/api'],
-        ['an SCP-style link', 'git@github.com:acme/api.git', 'git@github.com:acme/api.git'],
-        ['an ssh:// link', 'ssh://git@gitlab.com/acme/api.git', 'ssh://git@gitlab.com/acme/api.git'],
-        ['a URL ending in .git', 'https://git.example.com/acme/api.git', 'https://git.example.com/acme/api.git']
-      ])('sends %s to the Git page without fetching', async (_description, text, repositoryUrl) => {
-        await expect(readImportText(`  ${text}\n`)).resolves.toEqual({ type: 'git-repository', url: repositoryUrl });
+        ['a GitHub repository page', 'https://github.com/acme/api', 'https://github.com/acme/api', ''],
+        ['a GitHub folder page', 'https://github.com/acme/api/tree/main/collections', 'https://github.com/acme/api', 'main/collections'],
+        ['a GitHub folder page on an encoded branch', 'https://github.com/acme/api/tree/feature%2Flogin/collections', 'https://github.com/acme/api', 'feature/login/collections'],
+        ['a GitLab folder page', 'https://gitlab.com/acme/api/-/tree/main/collections', 'https://gitlab.com/acme/api', 'main/collections'],
+        ['a Bitbucket folder page', 'https://bitbucket.org/acme/api/src/main/collections', 'https://bitbucket.org/acme/api', 'main/collections'],
+        ['a GitHub link to opencollection.yml', 'https://github.com/acme/api/blob/main/orders/opencollection.yml', 'https://github.com/acme/api', 'main/orders'],
+        ['an SCP-style link', 'git@github.com:acme/api.git', 'git@github.com:acme/api.git', ''],
+        ['an ssh:// link', 'ssh://git@gitlab.com/acme/api.git', 'ssh://git@gitlab.com/acme/api.git', ''],
+        ['a URL ending in .git', 'https://git.example.com/acme/api.git', 'https://git.example.com/acme/api.git', '']
+      ])('sends %s to the Git page without fetching', async (_description, text, repositoryUrl, refPath) => {
+        await expect(readImportText(`  ${text}\n`)).resolves.toEqual({ type: 'git-repository', url: repositoryUrl, refPath });
         expect(callIpc).not.toHaveBeenCalled();
       });
 

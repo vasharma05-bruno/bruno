@@ -166,8 +166,8 @@ describe('ImportHandoff', () => {
     expect(screen.queryByTestId('import-workspace-modal')).not.toBeInTheDocument();
   });
 
-  it('keeps the Open collection modal open and shows a pasted Git repository on the Git page, with no import dialog', async () => {
-    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api' });
+  it('keeps the Open collection modal open and shows a pasted Git repository and its ref path on the Git page, with no import dialog', async () => {
+    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api', refPath: 'main/collections' });
 
     await click('Start');
 
@@ -175,13 +175,13 @@ describe('ImportHandoff', () => {
     expect(store.getState().openCollectionModal.page).toBe(OPEN_COLLECTION_PAGE.GIT);
     expect(store.getState().openCollectionModal.pageParams[OPEN_COLLECTION_PAGE.GIT]).toEqual({
       key: expect.any(String),
-      params: { tabId: 'git-url', url: 'https://github.com/acme/api' }
+      params: { tabId: 'git-url', url: 'https://github.com/acme/api', refPath: 'main/collections' }
     });
     expect(screen.queryByTestId('location-modal')).not.toBeInTheDocument();
   });
 
   it('stays on Import and says a clone is running when a Git repository is pasted during a clone', async () => {
-    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api' });
+    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api', refPath: '' });
     act(() => {
       store.dispatch(pageBusyChanged(true));
     });

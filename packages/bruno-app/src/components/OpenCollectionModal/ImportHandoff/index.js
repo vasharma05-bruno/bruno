@@ -54,7 +54,7 @@ const IMPORT_HANDOFFS = {
     route: (result) => findCollectionsForImportedFile(result.filePath)
   },
   [IMPORT_RESULT.GIT_REPOSITORY]: {
-    route: (result) => openGitPage({ tabId: GIT_URL_TAB_ID, url: result.url })
+    route: (result) => openGitPage({ tabId: GIT_URL_TAB_ID, url: result.url, refPath: result.refPath })
   }
 };
 

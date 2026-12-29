@@ -18,7 +18,7 @@ import brunoPath from 'utils/common/path';
  * @typedef {{ type: 'multiple', filesData: Array<Object>, skippedFileNames: string[] }} MultipleImportResult
  * @typedef {{ type: 'workspace-zip', file: { name: string, path: string } }} WorkspaceZipImportResult
  * @typedef {{ type: 'folder-root-file', filePath: string }} FolderRootFileImportResult
- * @typedef {{ type: 'git-repository', url: string }} GitRepositoryImportResult
+ * @typedef {{ type: 'git-repository', url: string, refPath: string }} GitRepositoryImportResult
  * @typedef {CollectionImportResult|MultipleImportResult|WorkspaceZipImportResult|FolderRootFileImportResult|GitRepositoryImportResult} ImportResult
  */
 

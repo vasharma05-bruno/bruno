@@ -9,6 +9,7 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'styled-components';
 import themes from 'themes/index';
+import { cloneGitRepository } from 'providers/ReduxStore/slices/collections/actions';
 import CloneGitRepository from './index';
 
 const mockListBranches = (url) => window.ipcRenderer.invoke('renderer:list-remote-branches-for-url', { url });
@@ -124,5 +125,157 @@ describe('CloneGitRepository initialUrl', () => {
     expect(screen.getByLabelText('Repository URL')).toHaveValue('');
     await advance(1000);
     expect(branchListCalls()).toHaveLength(0);
+  });
+});
+
+describe('CloneGitRepository initialRefPath', () => {
+  const LINK_URL = 'https://github.com/acme/api';
+  const CLONED_PATH = '/home/user/collections/api';
+  let branchListing;
+  let collectionSearchResult;
+
+  const branchSelect = () => screen.getByTestId('clone-git-repository-branch-select');
+  const folderHint = () => screen.queryByTestId('clone-git-repository-folder-hint');
+  const listBranches = () => advance(0);
+  const clone = () => act(async () => {
+    fireEvent.click(screen.getByTestId('clone-git-inline-confirm'));
+  });
+  const collectionsAt = (...relativePaths) => relativePaths.map((relativePath) => ({ name: relativePath, path: `${CLONED_PATH}/${relativePath}` }));
+
+  beforeAll(() => {
+    window.HTMLElement.prototype.scrollIntoView = jest.fn();
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    branchListing = Promise.resolve({ branches: ['main', 'feature/login'], defaultBranch: 'main' });
+    collectionSearchResult = { folders: [], collections: [], brokenCollectionPaths: [], unreadableFolderCount: 0, stoppedEarly: false };
+    cloneGitRepository.mockImplementation(() => () => Promise.resolve());
+    window.ipcRenderer = {
+      invoke: jest.fn((channel) => (channel === COLLECTION_SEARCH_CHANNEL ? Promise.resolve(collectionSearchResult) : branchListing))
+    };
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+    delete window.ipcRenderer;
+  });
+
+  it.each([
+    [['main', 'feature/login'], 'feature/login', 'collections/api'],
+    [['main', 'feature'], 'feature', 'login/collections/api']
+  ])('with branches %p, picks %s and the folder %s from the link', async (branches, branch, folderPath) => {
+    branchListing = Promise.resolve({ branches, defaultBranch: 'main' });
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'feature/login/collections/api' });
+
+    await listBranches();
+
+    expect(branchSelect()).toHaveTextContent(branch);
+    expect(folderHint()).toHaveTextContent(`Collections in ${folderPath} will be selected after cloning.`);
+  });
+
+  it('shows the default until the branches are listed, then picks the link\'s branch', async () => {
+    let finishListing;
+    branchListing = new Promise((resolve) => {
+      finishListing = resolve;
+    });
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'feature/login/collections/api' });
+
+    expect(branchSelect()).toHaveTextContent('Loading branches...');
+    expect(folderHint()).toBeNull();
+
+    await act(async () => {
+      finishListing({ branches: ['main', 'feature/login'], defaultBranch: 'main' });
+    });
+
+    expect(branchSelect()).toHaveTextContent('feature/login');
+    expect(folderHint()).toHaveTextContent('Collections in collections/api will be selected after cloning.');
+  });
+
+  it('clones the link\'s branch and selects the collections at or under its folder after the scan', async () => {
+    collectionSearchResult.collections = collectionsAt('collections/api', 'collections/api/orders', 'collections/web');
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'feature/login/collections/api' });
+    await listBranches();
+
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ url: LINK_URL, branch: 'feature/login' }));
+    expect(screen.getByText('collections/web')).toBeInTheDocument();
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('2 of 3 selected');
+  });
+
+  it('selects the collection of a linked opencollection.yml or bruno.json after the scan', async () => {
+    collectionSearchResult.collections = collectionsAt('billing', 'orders');
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'main/orders' });
+    await listBranches();
+
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ branch: 'main' }));
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('1 of 2 selected');
+  });
+
+  it('drops the link\'s branch and folder when the URL is changed', async () => {
+    collectionSearchResult.collections = collectionsAt('collections/api');
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'feature/login/collections/api' });
+    await listBranches();
+
+    typeUrl('https://github.com/acme/web');
+    await advance(500);
+
+    expect(branchSelect()).toHaveTextContent('main');
+    expect(folderHint()).toBeNull();
+
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ branch: 'main' }));
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('0 of 1 selected');
+  });
+
+  it('keeps the folder selection when another branch is picked', async () => {
+    collectionSearchResult.collections = collectionsAt('collections/api', 'collections/web');
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'feature/login/collections/api' });
+    await listBranches();
+
+    fireEvent.click(branchSelect());
+    fireEvent.click(screen.getByText('main'));
+    expect(folderHint()).toHaveTextContent('Collections in collections/api will be selected after cloning.');
+
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ branch: 'main' }));
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('1 of 2 selected');
+  });
+
+  it.each([
+    ['a tag', () => Promise.resolve({ branches: ['main'], defaultBranch: 'main' }), 'main'],
+    ['a ref when branches can\'t be listed', () => Promise.reject(new Error('listing failed')), '']
+  ])('clones the default branch for %s and takes the folder after its first segment', async (_, listBranchesResult, defaultBranch) => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    branchListing = listBranchesResult();
+    collectionSearchResult.collections = collectionsAt('collections/api', 'collections/web');
+    renderFlow({ initialUrl: LINK_URL, initialRefPath: 'v1.2.0/collections/api' });
+    await listBranches();
+
+    expect(folderHint()).toHaveTextContent('Collections in collections/api will be selected after cloning.');
+
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ branch: defaultBranch }));
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('1 of 2 selected');
+  });
+
+  it('selects nothing after the scan without a ref path', async () => {
+    collectionSearchResult.collections = collectionsAt('collections/api');
+    renderFlow({ initialUrl: LINK_URL });
+    await listBranches();
+
+    expect(folderHint()).toBeNull();
+    await clone();
+
+    expect(cloneGitRepository).toHaveBeenCalledWith(expect.objectContaining({ branch: 'main' }));
+    expect(screen.getByTestId('clone-git-selected-count')).toHaveTextContent('0 of 1 selected');
   });
 });

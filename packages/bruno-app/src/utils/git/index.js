@@ -188,10 +188,6 @@ const GITHUB_HOSTS = ['github.com', 'www.github.com'];
 const GITLAB_HOSTS = ['gitlab.com'];
 const BITBUCKET_HOSTS = ['bitbucket.org', 'www.bitbucket.org'];
 
-const repositoryLink = (url) => ({ type: GIT_HOST_LINK.REPOSITORY, url });
-
-const fileLink = (url) => ({ type: GIT_HOST_LINK.FILE, url });
-
 const decodeSegment = (segment) => {
   try {
     return decodeURIComponent(segment);
@@ -200,10 +196,23 @@ const decodeSegment = (segment) => {
   }
 };
 
+// refPath is decoded, so an encoded branch like feature%2Flogin can be matched against the listed branch names.
+const repositoryLink = (url, refPath = []) => ({ type: GIT_HOST_LINK.REPOSITORY, url, refPath: refPath.map(decodeSegment).join('/') });
+
+const fileLink = (url) => ({ type: GIT_HOST_LINK.FILE, url });
+
 const lastFileName = (segments) => decodeSegment(segments[segments.length - 1]);
 
 // A repository's own collection file means "clone this repository", not "import this file".
 const isCollectionRootFile = (segments) => COLLECTION_ROOT_FILES.includes(lastFileName(segments));
+
+// A blob link names a ref and then a file, so it needs at least two segments.
+const readBlobLink = (repositoryUrl, refPath, toRawUrl) => {
+  if (refPath.length < 2) {
+    return null;
+  }
+  return isCollectionRootFile(refPath) ? repositoryLink(repositoryUrl, refPath.slice(0, -1)) : fileLink(toRawUrl(refPath.join('/')));
+};
 
 // Raw links keep the segments as pasted, so encoded branch or file names reach the host unchanged.
 const readGitHubLink = ([owner, repo, ...rest]) => {
@@ -219,10 +228,10 @@ const readGitHubLink = ([owner, repo, ...rest]) => {
     return null;
   }
   if (view === 'tree') {
-    return repositoryLink(repositoryUrl);
+    return repositoryLink(repositoryUrl, refPath);
   }
   if (view === 'blob') {
-    return isCollectionRootFile(refPath) ? repositoryLink(repositoryUrl) : fileLink(`${repositoryUrl}/raw/${refPath.join('/')}`);
+    return readBlobLink(repositoryUrl, refPath, (rawPath) => `${repositoryUrl}/raw/${rawPath}`);
   }
   return null;
 };
@@ -242,10 +251,10 @@ const readGitLabLink = (segments) => {
     return null;
   }
   if (view === 'tree') {
-    return repositoryLink(repositoryUrl);
+    return repositoryLink(repositoryUrl, refPath);
   }
   if (view === 'blob') {
-    return isCollectionRootFile(refPath) ? repositoryLink(repositoryUrl) : fileLink(`${repositoryUrl}/-/raw/${refPath.join('/')}`);
+    return readBlobLink(repositoryUrl, refPath, (rawPath) => `${repositoryUrl}/-/raw/${rawPath}`);
   }
   return null;
 };
@@ -263,10 +272,13 @@ const readBitbucketLink = ([workspace, repo, ...rest]) => {
   if (view !== 'src' || refPath.length === 0) {
     return null;
   }
-  if (!isCollectionRootFile(refPath) && IMPORTABLE_FILE.test(lastFileName(refPath))) {
+  if (isCollectionRootFile(refPath)) {
+    return repositoryLink(repositoryUrl, refPath.slice(0, -1));
+  }
+  if (IMPORTABLE_FILE.test(lastFileName(refPath))) {
     return fileLink(`${repositoryUrl}/raw/${refPath.join('/')}`);
   }
-  return repositoryLink(repositoryUrl);
+  return repositoryLink(repositoryUrl, refPath);
 };
 
 const GIT_HOST_READERS = [
@@ -289,14 +301,19 @@ const readHttpLink = (text) => {
     return repositoryLink(text);
   }
   const hostReader = GIT_HOST_READERS.find(([hosts]) => hosts.includes(parsedUrl.hostname));
-  return hostReader ? hostReader[1](parsedUrl.pathname.split('/').filter(Boolean)) : null;
+  if (!hostReader) {
+    return null;
+  }
+  const [, readHostLink] = hostReader;
+  return readHostLink(parsedUrl.pathname.split('/').filter(Boolean));
 };
 
 /**
  * Reads a pasted Git link: a repository (or a folder or collection file in it) to clone, or a file to import through its raw URL.
+ * For a repository, refPath is the ref and folder from the link ("main/collections/api"), or '' when the link names neither.
  * Raw file links and other URLs give null, so they are fetched as they are.
  * @param {string} text
- * @returns {{ type: 'repository', url: string } | { type: 'file', url: string } | null}
+ * @returns {{ type: 'repository', url: string, refPath: string } | { type: 'file', url: string } | null}
  */
 export const parseGitHostLink = (text) => {
   if (typeof text !== 'string' || !text || /\s/.test(text)) {
@@ -306,6 +323,29 @@ export const parseGitHostLink = (text) => {
     return isGitRepositoryUrl(text) ? repositoryLink(text) : null;
   }
   return readHttpLink(text);
+};
+
+const NO_GIT_REF_PATH = Object.freeze({ branch: '', folderPath: '' });
+
+/**
+ * Splits a link's refPath into a branch and a folder. Branch names can contain "/", so the longest listed branch
+ * that the refPath starts with wins. An unlisted ref (a tag, a commit, or branches not listed) leaves the branch
+ * to the repository default and takes the first segment as the ref.
+ * @param {string} refPath
+ * @param {string[]} branches
+ * @returns {{ branch: string, folderPath: string }}
+ */
+export const resolveGitRefPath = (refPath, branches) => {
+  if (!refPath) {
+    return NO_GIT_REF_PATH;
+  }
+  const branch = branches
+    .filter((name) => refPath === name || refPath.startsWith(`${name}/`))
+    .reduce((longest, name) => (name.length > longest.length ? name : longest), '');
+  if (branch) {
+    return { branch, folderPath: refPath.slice(branch.length + 1) };
+  }
+  return { branch: '', folderPath: refPath.split('/').slice(1).join('/') };
 };
 
 export const isPasteIntoUrlHost = ({ value, selectionStart, pastedText }) => {
