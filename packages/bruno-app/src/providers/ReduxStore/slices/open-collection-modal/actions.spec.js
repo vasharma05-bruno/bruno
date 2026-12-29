@@ -164,7 +164,7 @@ const searchReturns = (result) =>
   callIpc.mockImplementation((channel) => (channel === FIND_IN_FOLDERS ? result : Promise.resolve()));
 
 const droppedFile = { name: 'openapi.yaml' };
-const importData = { rawData: { openapi: '3.0.0' }, type: 'openapi' };
+const importData = { type: 'collection', format: 'openapi', rawData: { openapi: '3.0.0' } };
 
 const openingReturns = (result) => openMultipleCollections.mockReturnValue(() => result);
 

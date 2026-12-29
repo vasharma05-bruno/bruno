@@ -11,6 +11,7 @@ import { importRequestTaken } from 'providers/ReduxStore/slices/open-collection-
 import { closeOpenCollectionModal, loadImportableFiles } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { formatIpcError } from 'utils/common/error';
 import { isDirectory } from 'utils/filesystem';
+import { IMPORT_RESULT } from 'utils/importers/import-classifier';
 
 export const ImportHandoffContext = createContext(null);
 
@@ -19,6 +20,30 @@ export const useImportHandoff = () => useContext(ImportHandoffContext);
 const reportFailedImport = async (collectionLocation) => {
   const isFolder = await isDirectory(collectionLocation);
   toast.error(isFolder ? 'Failed to import the collection' : `Failed to import the collection: ${collectionLocation} is not an existing folder`);
+};
+
+const IMPORT_HANDOFFS = {
+  [IMPORT_RESULT.COLLECTION]: {
+    renderDialog: (importData, { onClose, handleSubmit }) => (
+      <ImportCollectionLocation
+        rawData={importData.rawData}
+        format={importData.format}
+        sourceUrl={importData.sourceUrl}
+        filePath={importData.filePath}
+        rawContent={importData.rawContent}
+        onClose={onClose}
+        handleSubmit={handleSubmit}
+      />
+    )
+  },
+  [IMPORT_RESULT.MULTIPLE]: {
+    renderDialog: (importData, { onClose, handleSubmit }) => (
+      <BulkImportCollectionLocation importData={importData} onClose={onClose} handleSubmit={handleSubmit} />
+    )
+  },
+  [IMPORT_RESULT.WORKSPACE_ZIP]: {
+    renderDialog: (importData, { onClose }) => <ImportWorkspace initialFile={importData.file} onClose={onClose} />
+  }
 };
 
 const ImportHandoff = ({ children }) => {
@@ -79,23 +104,7 @@ const ImportHandoff = ({ children }) => {
     if (!importData) {
       return null;
     }
-    if (importData.type === 'multiple') {
-      return <BulkImportCollectionLocation importData={importData} onClose={closeImport} handleSubmit={importToLocation} />;
-    }
-    if (importData.type === 'workspace-zip') {
-      return <ImportWorkspace initialFile={importData.file} onClose={closeImport} />;
-    }
-    return (
-      <ImportCollectionLocation
-        rawData={importData.rawData}
-        format={importData.type}
-        sourceUrl={importData.sourceUrl}
-        filePath={importData.filePath}
-        rawContent={importData.rawContent}
-        onClose={closeImport}
-        handleSubmit={importToLocation}
-      />
-    );
+    return IMPORT_HANDOFFS[importData.type].renderDialog(importData, { onClose: closeImport, handleSubmit: importToLocation });
   };
 
   return (

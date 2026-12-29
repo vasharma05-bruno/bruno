@@ -84,7 +84,7 @@ const click = (name) => act(async () => {
 });
 
 const isModalOpen = (store) => store.getState().openCollectionModal.isOpen;
-const single = { rawData: { openapi: '3.0.0' }, type: 'openapi', filePath: '/work/a.yaml', rawContent: 'raw' };
+const single = { type: 'collection', format: 'openapi', rawData: { openapi: '3.0.0' }, filePath: '/work/a.yaml', rawContent: 'raw' };
 
 describe('ImportHandoff', () => {
   beforeEach(() => {
@@ -168,7 +168,7 @@ describe('ImportHandoff', () => {
   });
 
   it('imports a ZIP through the ZIP import', async () => {
-    renderHandoff({ rawData: { zipFilePath: '/work/a.zip', collectionName: 'a' }, type: 'bruno-zip' });
+    renderHandoff({ type: 'collection', format: 'bruno-zip', rawData: { zipFilePath: '/work/a.zip', collectionName: 'a' } });
     await click('Start');
 
     await click('Import zip');

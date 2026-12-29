@@ -28,7 +28,7 @@ jest.mock('utils/importers/import-sources', () => ({
   readImportText: jest.fn()
 }));
 
-const importData = { rawData: { openapi: '3.0.0' }, type: 'openapi' };
+const importData = { type: 'collection', format: 'openapi', rawData: { openapi: '3.0.0' } };
 const closedState = openCollectionModalReducer(undefined, { type: 'init' });
 
 const renderPage = () => {
