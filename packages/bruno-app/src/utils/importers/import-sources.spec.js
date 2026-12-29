@@ -72,6 +72,18 @@ describe('import sources', () => {
       });
     });
 
+    it.each([
+      ['a .wsdl file', 'orders.wsdl', ''],
+      ['an .xml file', 'orders.xml', 'text/xml']
+    ])('says %s holding a web page is in no format it knows, not that it is a web page', async (label, name, type) => {
+      const page = { ...file(name, '<!DOCTYPE html><html><body>Orders</body></html>'), type };
+
+      await expect(readImportFiles([page])).rejects.toMatchObject({
+        code: 'unsupported-format',
+        message: 'Unsupported collection format'
+      });
+    });
+
     it('recognises an OpenCollection export marked as bundled', async () => {
       const exported = { ...openCollection, bundled: true };
 

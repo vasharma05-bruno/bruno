@@ -40,12 +40,12 @@ const parseImportFile = (text, file, filePath) => {
   if (!data) {
     throw new Error('Failed to parse file content');
   }
-  return withFileDetails(classifyImportData({ data, text, filePath }), text, filePath);
+  return withFileDetails(classifyImportData({ data, filePath }), text, filePath);
 };
 
 const parseFileForBulkImport = (text, file, filePath) => {
   const data = parseFileText(text, file);
-  const result = findImportResult({ data, text, filePath });
+  const result = findImportResult({ data, filePath });
   if (result?.type !== IMPORT_RESULT.COLLECTION) {
     return null;
   }
@@ -106,7 +106,7 @@ const parseFetchedBody = (body) => {
   try {
     const data = jsyaml.load(body, { schema: jsyaml.JSON_SCHEMA });
     return data !== null && typeof data === 'object' ? data : undefined;
-  } catch (error) {
+  } catch {
     return undefined;
   }
 };
