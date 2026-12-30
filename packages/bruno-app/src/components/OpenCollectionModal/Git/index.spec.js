@@ -9,7 +9,7 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'styled-components';
 import themes from 'themes/index';
-import openCollectionModalReducer, { hideOpenCollectionModal, pageBusyChanged } from 'providers/ReduxStore/slices/open-collection-modal';
+import openCollectionModalReducer, { hideOpenCollectionModal, pageBusyChanged, pageParamsChanged } from 'providers/ReduxStore/slices/open-collection-modal';
 import { cloneGitRepository, fetchBranchesForRepositoryUrl, findCollectionsInClonedRepository, openMultipleCollections } from 'providers/ReduxStore/slices/collections/actions';
 import toast from 'react-hot-toast';
 import Git from './index';
@@ -96,6 +96,32 @@ describe('Git', () => {
     const panel = screen.getByTestId('open-collection-git-panel');
     expect(panel).toHaveClass('git-page-panel', 'overflow-y-auto');
     expect(getComputedStyle(panel).getPropertyValue('--git-page-side-padding').trim()).toBe('1.25rem');
+  });
+
+  it('fills in the URL of a Git link sent to the page', async () => {
+    renderPage({ pageParams: { git: { key: 'request-1', params: { tabId: 'git-url', url: SOURCE_URL } } } });
+    await act(async () => {});
+
+    expect(screen.getByLabelText('Repository URL')).toHaveValue(SOURCE_URL);
+  });
+
+  it('reloads the form with the URL of each new Git link sent to the open page', async () => {
+    const store = renderPage({ pageParams: { git: { key: 'request-1', params: { tabId: 'git-url', url: SOURCE_URL } } } });
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: 'https://gitlab.com/typed/by-hand.git' } });
+
+    await act(async () => {
+      store.dispatch(pageParamsChanged({ page: 'git', key: 'request-2', params: { tabId: 'git-url', url: 'git@github.com:acme/web.git' } }));
+    });
+
+    expect(screen.getByLabelText('Repository URL')).toHaveValue('git@github.com:acme/web.git');
+  });
+
+  it('opens with an empty form when no Git link was sent', async () => {
+    renderPage();
+    await act(async () => {});
+
+    expect(screen.getByLabelText('Repository URL')).toHaveValue('');
   });
 
   it('says the URL is not valid and does not clone it', async () => {

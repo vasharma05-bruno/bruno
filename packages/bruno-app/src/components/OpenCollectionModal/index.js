@@ -16,7 +16,7 @@ import {
   openDroppedItems
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
 import { countOf } from 'providers/ReduxStore/slices/open-collection-modal/folder-results';
-import { selectHomePath } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { selectFolderListForPage, selectHomePath } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { DEFAULT_OPEN_COLLECTION_PAGE, OPEN_COLLECTION_PAGE, OPEN_COLLECTION_SUB_PAGE } from 'utils/common/constants';
 import BusyOverlay from './BusyOverlay';
 import ChooseFolderNote from './ChooseFolderNote';
@@ -130,12 +130,10 @@ const OpenCollectionDialog = () => {
   const menuPageSlotRef = useRef(null);
   const pageId = useSelector((state) => state.openCollectionModal.page);
   const isOpening = useSelector((state) => state.openCollectionModal.openingId !== null);
-  const folderList = useSelector((state) => {
-    const { result } = state.openCollectionModal.chooseFolder;
-    return result?.type === 'list' ? result : null;
-  });
   const homePath = useSelector(selectHomePath);
   const page = findOpenCollectionPage(pageId);
+  const folderList = useSelector((state) => selectFolderListForPage(state, page.id));
+  const searchedFilePath = useSelector((state) => state.openCollectionModal.chooseFolder.origin.filePath);
   const menuPage = page.parent ? findOpenCollectionPage(page.parent) : page;
   const SubPage = page.parent ? page.component : null;
   const Subtitle = page.subtitle;
@@ -172,14 +170,22 @@ const OpenCollectionDialog = () => {
     queueMicrotask(() => focusWhenFocusIsLost(getTabbableElements(menuPageSlotRef.current)[0]));
   };
 
-  const header = page.id === OPEN_COLLECTION_PAGE.CHOOSE_FOLDER && folderList
-    ? {
-        title: folderList.folders.length === 1 ? 'Selected folder' : 'Selected folders',
-        description: `${countOf(folderList.collections.length, 'collection')} found in ${
-          folderList.folders.length === 1 ? tildify(folderList.folders[0], homePath) : countOf(folderList.folders.length, 'folder')
-        }`,
-        onBack: () => dispatch(folderResultCleared())
-      }
+  const getFolderListHeader = () => {
+    const onBack = () => dispatch(folderResultCleared());
+    if (searchedFilePath) {
+      return { title: 'Selected file', description: tildify(searchedFilePath, homePath), onBack };
+    }
+    return {
+      title: folderList.folders.length === 1 ? 'Selected folder' : 'Selected folders',
+      description: `${countOf(folderList.collections.length, 'collection')} found in ${
+        folderList.folders.length === 1 ? tildify(folderList.folders[0], homePath) : countOf(folderList.folders.length, 'folder')
+      }`,
+      onBack
+    };
+  };
+
+  const header = folderList
+    ? getFolderListHeader()
     : { title: page.title, description: Subtitle ? <Subtitle /> : page.description, onBack: page.parent ? goBack : undefined };
 
   return (

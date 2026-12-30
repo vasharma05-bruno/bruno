@@ -2,7 +2,7 @@ import * as path from 'path';
 import { test, Page, ElectronApplication } from '../../playwright';
 import { mockBrowseFiles } from '../request/body';
 import { buildCollectionListLocators } from './collection-list';
-import { buildOpenCollectionModalLocators, showOpenCollectionModal } from './shell';
+import { dropPathsOnOpenCollectionModal, showOpenCollectionModal } from './shell';
 
 export const buildChooseFolderLocators = (page: Page) => {
   const emptyState = () => page.getByTestId('choose-folder-empty');
@@ -26,16 +26,11 @@ export const chooseFolders = async (page: Page, electronApp: ElectronApplication
 };
 
 export const dropFolders = async (page: Page, folderPaths: string[]) => {
-  await test.step(`Drop folders "${folderPaths.map((folderPath) => path.basename(folderPath)).join('", "')}" on the Open collection modal`, async () => {
-    const box = await buildOpenCollectionModalLocators(page).root().boundingBox();
-    const position = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
-    const data = { items: [], files: folderPaths, dragOperationsMask: 1 };
-    const session = await page.context().newCDPSession(page);
-    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
-      await session.send('Input.dispatchDragEvent', { type, ...position, data });
-    }
-    await session.detach();
-  });
+  await dropPathsOnOpenCollectionModal(
+    page,
+    folderPaths,
+    `Drop folders "${folderPaths.map((folderPath) => path.basename(folderPath)).join('", "')}" on the Open collection modal`
+  );
 };
 
 export const selectListedCollections = async (page: Page, names: string[]) => {

@@ -21,6 +21,7 @@ import {
   addSearchFolders,
   cancelCollectionSearch,
   closeOpenCollectionModal,
+  findCollectionsForImportedFile,
   findCollectionsInFolders,
   loadImportableFiles,
   loadImportFiles,
@@ -30,6 +31,7 @@ import {
   openCollectionModalOnLastPage,
   openCollectionsFromModal,
   openDroppedItems,
+  openGitPage,
   openWorkspaceFromModal,
   pickCollectionFolders,
   pickSearchFolder,
@@ -164,7 +166,7 @@ const searchReturns = (result) =>
   callIpc.mockImplementation((channel) => (channel === FIND_IN_FOLDERS ? result : Promise.resolve()));
 
 const droppedFile = { name: 'openapi.yaml' };
-const importData = { rawData: { openapi: '3.0.0' }, type: 'openapi' };
+const importData = { type: 'collection', format: 'openapi', rawData: { openapi: '3.0.0' } };
 
 const openingReturns = (result) => openMultipleCollections.mockReturnValue(() => result);
 
@@ -303,6 +305,60 @@ describe('open collection modal actions', () => {
       await flushPromises();
 
       expect(modalState(store)).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.RECENTS, homePath: null });
+    });
+  });
+
+  describe('opening a page with params', () => {
+    const gitParams = { tabId: 'git-url', url: 'https://github.com/acme/api' };
+
+    it('stores the params under a new key each time before the page shows', () => {
+      const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params: gitParams }));
+      const firstRequest = modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT];
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params: gitParams }));
+      const secondRequest = modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT];
+
+      expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.GIT);
+      expect(firstRequest).toEqual({ key: expect.any(String), params: gitParams });
+      expect(secondRequest).toEqual({ key: expect.any(String), params: gitParams });
+      expect(secondRequest.key).not.toBe(firstRequest.key);
+      const types = dispatchedActions.map((action) => action.type);
+      expect(types.indexOf('openCollectionModal/pageParamsChanged')).toBeLessThan(types.indexOf('openCollectionModal/showOpenCollectionPage'));
+    });
+
+    it('leaves the stored params alone when a page opens without params', () => {
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params: gitParams }));
+      const request = modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT];
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.RECENTS));
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT));
+
+      expect(modalState(store).pageParams).toEqual({ [OPEN_COLLECTION_PAGE.GIT]: request });
+    });
+
+    it('openGitPage shows the Git page with the params', () => {
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(openGitPage(gitParams));
+
+      expect(modalState(store).page).toBe(OPEN_COLLECTION_PAGE.GIT);
+      expect(modalState(store).pageParams[OPEN_COLLECTION_PAGE.GIT]).toMatchObject({ params: gitParams });
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('openGitPage says a clone is running and leaves the page and the Git form alone', () => {
+      const runningRequest = { key: 'request-0', params: { tabId: 'git-url', url: 'https://gitlab.com/acme/web.git' } };
+      const { store } = createStore({
+        modal: { ...openOn(OPEN_COLLECTION_PAGE.IMPORT), pageBusy: true, pageParams: { [OPEN_COLLECTION_PAGE.GIT]: runningRequest } }
+      });
+
+      store.dispatch(openGitPage(gitParams));
+
+      expect(toast.error).toHaveBeenCalledWith('Bruno is still cloning a repository. Try again when it finishes.');
+      expect(modalState(store)).toMatchObject({ page: OPEN_COLLECTION_PAGE.IMPORT, pageBusy: true });
+      expect(modalState(store).pageParams).toEqual({ [OPEN_COLLECTION_PAGE.GIT]: runningRequest });
     });
   });
 
@@ -451,6 +507,16 @@ describe('open collection modal actions', () => {
       expect(modalState(store).chooseFolder).toMatchObject({ status: 'searching', searchLabel: 'api' });
     });
 
+    it('marks the search as coming from Choose folder', () => {
+      searchReturns(new Promise(() => {}));
+      const importOrigin = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' };
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, { ...closedModal.chooseFolder, origin: importOrigin }) });
+
+      store.dispatch(findCollectionsInFolders(['/work/api']));
+
+      expect(modalState(store).chooseFolder.origin).toEqual({ page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null });
+    });
+
     it('opens a picked collection and closes the modal', async () => {
       searchReturns(Promise.resolve(pickedCollection));
       openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
@@ -578,6 +644,20 @@ describe('open collection modal actions', () => {
       expect(modalState(store)).toMatchObject({ page: OPEN_COLLECTION_PAGE.RECENTS, chooseFolder: { status: 'idle', searchId: null, result: null } });
     });
 
+    it('keeps a search running while the page it came from is opened again, and cancels it on any other page', () => {
+      const importOrigin = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' };
+      const chooseFolder = { ...closedModal.chooseFolder, status: 'searching', searchId: 'search-1', searchLabel: 'team', origin: importOrigin };
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT, chooseFolder) });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.IMPORT));
+      expect(callIpc).not.toHaveBeenCalledWith(CANCEL_SEARCH, expect.anything());
+      expect(modalState(store).chooseFolder).toMatchObject({ status: 'searching', searchId: 'search-1' });
+
+      store.dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
+      expect(callIpc).toHaveBeenCalledWith(CANCEL_SEARCH, { requestId: 'search-1' });
+      expect(modalState(store).chooseFolder).toMatchObject({ status: 'idle', searchId: null });
+    });
+
     it('does not open a collection the search found after the user moved to another page', async () => {
       const search = deferred();
       searchReturns(search.promise);
@@ -666,6 +746,84 @@ describe('open collection modal actions', () => {
 
       expect(toast.error).toHaveBeenCalledWith('Could not inspect that folder');
       expect(modalState(store).chooseFolder.status).toBe('idle');
+    });
+  });
+
+  describe('findCollectionsForImportedFile', () => {
+    const importOrigin = (filePath) => ({ page: OPEN_COLLECTION_PAGE.IMPORT, filePath });
+
+    it('searches the folder the file is in and marks the search as coming from Import', () => {
+      searchReturns(new Promise(() => {}));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      store.dispatch(findCollectionsForImportedFile('/work/team/workspace.yml'));
+
+      expect(callsTo(FIND_IN_FOLDERS)).toEqual([[FIND_IN_FOLDERS, { requestId: expect.any(String), paths: ['/work/team'] }]]);
+      expect(modalState(store).chooseFolder).toMatchObject({
+        status: 'searching',
+        searchLabel: 'team',
+        origin: importOrigin('/work/team/workspace.yml')
+      });
+    });
+
+    it('lists the collections of a workspace with the note to open it as a workspace, and keeps the Import origin', async () => {
+      searchReturns(Promise.resolve(folderResult(
+        [{ path: '/work/team', status: 'workspace', collectionPaths: ['/work/team/api', '/work/team/docs'], importableFiles: [] }],
+        [{ path: '/work/team/api', name: 'API' }, { path: '/work/team/docs', name: 'Docs' }]
+      )));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      await store.dispatch(findCollectionsForImportedFile('/work/team/workspace.yml'));
+
+      expect(modalState(store)).toMatchObject({
+        isOpen: true,
+        page: OPEN_COLLECTION_PAGE.IMPORT,
+        chooseFolder: {
+          status: 'idle',
+          origin: importOrigin('/work/team/workspace.yml'),
+          result: {
+            type: 'list',
+            collections: [{ path: '/work/team/api', name: 'API' }, { path: '/work/team/docs', name: 'Docs' }],
+            note: { workspacePath: '/work/team' }
+          }
+        }
+      });
+    });
+
+    it('opens the collection a picked bruno.json belongs to', async () => {
+      searchReturns(Promise.resolve(pickedCollection));
+      openingReturns(Promise.resolve({ opened: ['/work/api'], failed: [], invalid: [] }));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      await store.dispatch(findCollectionsForImportedFile('/work/api/bruno.json'));
+
+      expect(callsTo(FIND_IN_FOLDERS)[0][1]).toMatchObject({ paths: ['/work/api'] });
+      expect(openMultipleCollections).toHaveBeenCalledWith(['/work/api'], { silent: true, dontSendDisplayErrors: true, recordRecent: true });
+      expect(modalState(store).isOpen).toBe(false);
+    });
+
+    it('switches to the collection when its opencollection.yml is picked while it is open', async () => {
+      searchReturns(Promise.resolve(folderResult(
+        [{ path: '/work/open', status: 'collection', collectionPaths: ['/work/open'], importableFiles: [] }],
+        [{ path: '/work/open', name: 'Open One' }]
+      )));
+      const { store, dispatchedActions } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT) });
+
+      await store.dispatch(findCollectionsForImportedFile('/work/open/opencollection.yml'));
+
+      expect(openMultipleCollections).not.toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith('Open One is already open');
+      expect(dispatchedActions).toContainEqual(expandCollection('collection-1'));
+      expect(modalState(store).isOpen).toBe(false);
+    });
+
+    it('clears a Choose folder list when it starts, so that list does not show on Import', () => {
+      searchReturns(new Promise(() => {}));
+      const { store } = createStore({ modal: openOn(OPEN_COLLECTION_PAGE.IMPORT, { ...closedModal.chooseFolder, result: listResult }) });
+
+      store.dispatch(findCollectionsForImportedFile('/work/team/workspace.yml'));
+
+      expect(modalState(store).chooseFolder.result).toBeNull();
     });
   });
 

@@ -6,6 +6,7 @@ import {
   loadImportableFiles,
   openWorkspaceFromModal
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { selectIsOnFolderSearchOrigin } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
 import { useImportHandoff } from '../ImportHandoff';
 import Note from '../Note';
 import { focusNextTabbable } from '../utils/focus';
@@ -16,9 +17,10 @@ const ChooseFolderNote = () => {
   const importFrom = useImportHandoff();
   const isAddingToSearchRef = useRef(false);
   const result = useSelector((state) => state.openCollectionModal.chooseFolder.result);
+  const isOnOriginPage = useSelector(selectIsOnFolderSearchOrigin);
   const note = result?.note;
 
-  if (!note) {
+  if (!note || !isOnOriginPage) {
     return null;
   }
 

@@ -27,3 +27,13 @@ export const selectMyComputerCollections = createSelector(
 export const selectSearchWholeComputer = (state) => state.app.preferences.openCollection?.searchWholeComputer === true;
 
 export const selectHomePath = (state) => state.openCollectionModal.homePath;
+
+export const selectFolderListForPage = (state, pageId) => {
+  const { origin, result } = state.openCollectionModal.chooseFolder;
+  return origin.page === pageId && result?.type === 'list' ? result : null;
+};
+
+export const selectIsOnFolderSearchOrigin = (state) =>
+  state.openCollectionModal.page === state.openCollectionModal.chooseFolder.origin.page;
+
+export const selectPageParams = (state, pageId) => state.openCollectionModal.pageParams[pageId] ?? null;

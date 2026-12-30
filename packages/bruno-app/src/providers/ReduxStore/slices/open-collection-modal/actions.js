@@ -5,6 +5,7 @@ import { uuid } from 'utils/common';
 import { formatIpcError } from 'utils/common/error';
 import { callIpc } from 'utils/common/ipc';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
+import brunoPath from 'utils/common/path';
 import { selectCollections } from 'src/selectors/collections';
 import { updatePreferences } from 'providers/ReduxStore/slices/app';
 import { browseDirectories, browseDirectory, mountCollection, openMultipleCollections, waitForCollectionInStore } from 'providers/ReduxStore/slices/collections/actions';
@@ -25,6 +26,7 @@ import {
   importLoadStarted,
   importLoadEnded,
   importRequested,
+  pageParamsChanged,
   collectionsOpeningStarted,
   collectionsOpeningEnded,
   recentsLoadStarted,
@@ -169,14 +171,14 @@ export const openWorkspaceFromModal = (workspacePath) => async (dispatch, getSta
   dispatch(closeOpenCollectionModal());
 };
 
-export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => async (dispatch, getState) => {
+const runFolderSearch = (folderPaths, droppedFileCount, origin) => async (dispatch, getState) => {
   const { searchId: runningSearchId } = getState().openCollectionModal.chooseFolder;
   if (runningSearchId) {
     cancelSearchInMain(runningSearchId);
   }
 
   const searchId = uuid();
-  dispatch(folderSearchStarted({ searchId, searchLabel: getSearchLabel(folderPaths) }));
+  dispatch(folderSearchStarted({ searchId, searchLabel: getSearchLabel(folderPaths), origin }));
   const isCurrentSearch = () => getState().openCollectionModal.chooseFolder.searchId === searchId;
 
   let searchResult;
@@ -217,6 +219,13 @@ export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) => a
     await dispatch(openCollectionsFromModal(outcome.paths));
   }
 };
+
+export const findCollectionsInFolders = (folderPaths, droppedFileCount = 0) =>
+  runFolderSearch(folderPaths, droppedFileCount, { page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null });
+
+// A workspace.yml, opencollection.yml or bruno.json stands for its folder, so the search runs there and its results show on Import.
+export const findCollectionsForImportedFile = (filePath) =>
+  runFolderSearch([brunoPath.dirname(filePath)], 0, { page: OPEN_COLLECTION_PAGE.IMPORT, filePath });
 
 export const cancelCollectionSearch = () => (dispatch, getState) => {
   cancelSearchInMain(getState().openCollectionModal.chooseFolder.searchId);
@@ -412,11 +421,14 @@ const loadHomePath = () => async (dispatch) => {
   } catch (error) {}
 };
 
-export const openCollectionModal = (page, { pickFolders = false } = {}) => (dispatch, getState) => {
+export const openCollectionModal = (page, { pickFolders = false, params } = {}) => (dispatch, getState) => {
   const { isOpen, chooseFolder, myComputer, homePath } = getState().openCollectionModal;
   const isFirstMyComputerVisit = page === OPEN_COLLECTION_PAGE.MY_COMPUTER && myComputer.status === 'idle';
-  if (page !== OPEN_COLLECTION_PAGE.CHOOSE_FOLDER && chooseFolder.searchId) {
+  if (page !== chooseFolder.origin.page && chooseFolder.searchId) {
     dispatch(cancelCollectionSearch());
+  }
+  if (params) {
+    dispatch(pageParamsChanged({ page, key: uuid(), params }));
   }
   dispatch(isOpen ? showOpenCollectionPage(page) : showOpenCollectionModal(page));
   if (!homePath) {
@@ -431,6 +443,15 @@ export const openCollectionModal = (page, { pickFolders = false } = {}) => (disp
   if (pickFolders && page === OPEN_COLLECTION_PAGE.CHOOSE_FOLDER) {
     dispatch(pickCollectionFolders());
   }
+};
+
+// A new form would replace the one that is cloning, so a Git link waits until the clone ends.
+export const openGitPage = (params) => (dispatch, getState) => {
+  if (getState().openCollectionModal.pageBusy) {
+    toast.error('Bruno is still cloning a repository. Try again when it finishes.');
+    return;
+  }
+  dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.GIT, { params }));
 };
 
 export const openCollectionModalOnLastPage = () => (dispatch, getState) => {

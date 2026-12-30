@@ -1,9 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, Page } from '../../playwright';
-import { buildOpenCollectionModalLocators, showOpenCollectionModal } from './shell';
+import { buildCollectionListLocators } from './collection-list';
+import { buildOpenCollectionModalLocators, dropPathsOnOpenCollectionModal, showOpenCollectionModal } from './shell';
 
 export const buildImportPageLocators = (page: Page) => ({
+  ...buildCollectionListLocators(page, 'import-folder'),
   textInput: () => page.getByTestId('import-page-text'),
   loadingSpinner: () => page.getByTestId('import-page-loading'),
   enterHint: () => page.getByTestId('import-page-enter-hint'),
@@ -74,5 +76,21 @@ export const dropImportFiles = async (page: Page, filePaths: string[]) => {
     }, files);
     await buildOpenCollectionModalLocators(page).root().dispatchEvent('drop', { dataTransfer });
     await dataTransfer.dispose();
+  });
+};
+
+export const dropImportFilesFromDisk = async (page: Page, filePaths: string[]) => {
+  await dropPathsOnOpenCollectionModal(
+    page,
+    filePaths,
+    `Drop "${filePaths.map((filePath) => path.basename(filePath)).join('", "')}" from disk on the Open collection modal`
+  );
+};
+
+export const openImportListedCollection = async (page: Page, collectionName: string) => {
+  await test.step(`Open "${collectionName}" from its row in the Import list`, async () => {
+    const importPage = buildImportPageLocators(page);
+    await importPage.row(collectionName).hover();
+    await importPage.rowOpenButton(collectionName).click();
   });
 };

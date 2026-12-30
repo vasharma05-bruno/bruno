@@ -1,41 +1,19 @@
 import jsyaml from 'js-yaml';
 import { callIpc } from 'utils/common/ipc';
+import { GIT_HOST_LINK, parseGitHostLink } from 'utils/git';
 import { isValidUrl } from 'utils/url/index';
-import { isBrunoCollection } from './bruno-collection';
-import { fetchAndValidateApiSpecFromUrl, getFetchErrorMessage } from './common';
+import { getFetchErrorMessage } from './common';
 import { parseFileText } from './file-reader';
-import { isInsomniaCollection } from './insomnia-collection';
-import { isOpenCollection } from './opencollection';
-import { isOpenApiSpec, isSwagger2Spec } from './openapi-collection';
-import { isPostmanCollection } from './postman-collection';
-import { isWSDLCollection } from './wsdl-collection';
+import { classifyImportData, createImportError, findImportResult, IMPORT_ERROR_CODE, IMPORT_RESULT } from './import-classifier';
+import { isSwagger2Spec } from './openapi-collection';
 
-const UNSUPPORTED_FORMAT = 'Unsupported collection format';
-const WORKSPACE_FILE = 'This is a Bruno workspace file, not a collection. Choose its folder to open the workspace.';
 const ZIP_FILE = /\.zip$/i;
 const XML_TEXT = /^\s*</;
 const XML_PROLOG_ITEM = /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/gi;
 const WSDL_ROOT = /^\s*<(?:wsdl:)?definitions[\s/>]/;
 export const HTTP_URL = /^https?:\/\//i;
 
-const isWorkspaceFile = (data) => data?.info?.type === 'workspace';
-
 const isWsdlText = (text) => WSDL_ROOT.test(text.replace(XML_PROLOG_ITEM, ''));
-
-const isOpenCollectionExport = (data) => isOpenCollection(data) && data.bundled !== false && !isWorkspaceFile(data);
-
-const IMPORT_FORMATS = [
-  ['openapi', isOpenApiSpec],
-  ['wsdl', isWSDLCollection],
-  ['postman', isPostmanCollection],
-  ['insomnia', isInsomniaCollection],
-  ['opencollection', isOpenCollectionExport],
-  ['bruno', isBrunoCollection]
-];
-
-const detectImportFormat = (data) => IMPORT_FORMATS.find(([, matches]) => matches(data))?.[0];
-
-const unsupportedFormatError = (data) => new Error(isWorkspaceFile(data) ? WORKSPACE_FILE : UNSUPPORTED_FORMAT);
 
 const readImportableText = (filePath) => callIpc('renderer:collection-search:read-importable-file', { path: filePath });
 
@@ -43,12 +21,19 @@ const describeFileOnDisk = (name) => ({ name, type: /\.json$/i.test(name) ? 'app
 
 const readZip = async (zipFilePath, fileName) => {
   if (await callIpc('renderer:is-bruno-workspace-zip', zipFilePath)) {
-    return { type: 'workspace-zip', file: { name: fileName, path: zipFilePath } };
+    return { type: IMPORT_RESULT.WORKSPACE_ZIP, file: { name: fileName, path: zipFilePath } };
   }
   if (!(await callIpc('renderer:is-bruno-collection-zip', zipFilePath))) {
     throw new Error('The ZIP file is not a valid Bruno collection');
   }
-  return { rawData: { zipFilePath, collectionName: fileName.replace(ZIP_FILE, '') }, type: 'bruno-zip' };
+  return { type: IMPORT_RESULT.COLLECTION, format: 'bruno-zip', rawData: { zipFilePath, collectionName: fileName.replace(ZIP_FILE, '') } };
+};
+
+const withFileDetails = (result, text, filePath) => {
+  if (result.format === 'openapi') {
+    return { ...result, filePath, rawContent: text };
+  }
+  return result.format === 'wsdl' ? { ...result, filePath } : result;
 };
 
 const parseImportFile = (text, file, filePath) => {
@@ -56,22 +41,17 @@ const parseImportFile = (text, file, filePath) => {
   if (!data) {
     throw new Error('Failed to parse file content');
   }
-  const type = detectImportFormat(data);
-  if (!type) {
-    throw unsupportedFormatError(data);
-  }
-  if (type === 'openapi') {
-    return { rawData: data, type, filePath, rawContent: text };
-  }
-  return type === 'wsdl' ? { rawData: data, type, filePath } : { rawData: data, type };
+  return withFileDetails(classifyImportData({ data, filePath }), text, filePath);
 };
 
 const parseFileForBulkImport = (text, file, filePath) => {
   const data = parseFileText(text, file);
-  const type = detectImportFormat(data);
-  return type
-    ? { file, data, type, filePath, rawContent: type === 'openapi' && !isSwagger2Spec(data) ? text : undefined }
-    : null;
+  const result = findImportResult({ data, filePath });
+  if (result?.type !== IMPORT_RESULT.COLLECTION) {
+    return null;
+  }
+  const { format } = result;
+  return { file, data, type: format, filePath, rawContent: format === 'openapi' && !isSwagger2Spec(data) ? text : undefined };
 };
 
 const readSeveralFiles = async (files, readFileForBulkImport) => {
@@ -88,7 +68,7 @@ const readSeveralFiles = async (files, readFileForBulkImport) => {
     throw new Error('No valid collections found in the selected files');
   }
   const skippedFileNames = files.filter((file, index) => !results[index]).map((file) => file.name);
-  return { filesData, type: 'multiple', skippedFileNames };
+  return { type: IMPORT_RESULT.MULTIPLE, filesData, skippedFileNames };
 };
 
 export const readImportFiles = async (files) => {
@@ -123,21 +103,27 @@ export const readImportableFiles = (files) => {
   return readSeveralFiles(files, async ({ path, name }) => parseFileForBulkImport(await readImportableText(path), describeFileOnDisk(name), path));
 };
 
+const parseFetchedBody = (body) => {
+  try {
+    const data = jsyaml.load(body, { schema: jsyaml.JSON_SCHEMA });
+    return data !== null && typeof data === 'object' ? data : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const readImportUrl = async (url) => {
   if (/[\r\n]/.test(url) || !isValidUrl(url)) {
     throw new Error('Please enter a valid URL');
   }
-  let fetched;
+  let body;
   try {
-    fetched = await fetchAndValidateApiSpecFromUrl({ url });
+    body = await callIpc('renderer:fetch-api-spec', url);
   } catch (error) {
     throw new Error(getFetchErrorMessage(error, url));
   }
-  const type = fetched.data !== null && typeof fetched.data === 'object' && detectImportFormat(fetched.data);
-  if (!type) {
-    throw unsupportedFormatError(fetched.data);
-  }
-  return { rawData: fetched.data, type, sourceUrl: url, rawContent: fetched.rawContent };
+  const result = classifyImportData({ data: parseFetchedBody(body), text: body });
+  return { ...result, sourceUrl: url, rawContent: body };
 };
 
 const parseRawText = (text) => {
@@ -160,19 +146,22 @@ const parseRawText = (text) => {
 const readRawText = async (text) => {
   if (XML_TEXT.test(text)) {
     if (!isWsdlText(text)) {
-      throw new Error(UNSUPPORTED_FORMAT);
+      throw createImportError(IMPORT_ERROR_CODE.UNSUPPORTED_FORMAT);
     }
-    return { rawData: text.trim(), type: 'wsdl' };
+    return { type: IMPORT_RESULT.COLLECTION, format: 'wsdl', rawData: text.trim() };
   }
-  const data = parseRawText(text);
-  const type = detectImportFormat(data);
-  if (!type) {
-    throw unsupportedFormatError(data);
-  }
-  return { rawData: data, type };
+  return classifyImportData({ data: parseRawText(text) });
 };
 
-export const readImportText = (value) => {
+// A Git link has no content to classify yet: a repository goes to the Git page, a file in it is fetched through its raw URL.
+export const readImportText = async (value) => {
   const text = value.trim();
+  const gitLink = parseGitHostLink(text);
+  if (gitLink?.type === GIT_HOST_LINK.REPOSITORY) {
+    return { type: IMPORT_RESULT.GIT_REPOSITORY, url: gitLink.url, refPath: gitLink.refPath };
+  }
+  if (gitLink?.type === GIT_HOST_LINK.FILE) {
+    return readImportUrl(gitLink.url);
+  }
   return HTTP_URL.test(text) ? readImportUrl(text) : readRawText(value);
 };

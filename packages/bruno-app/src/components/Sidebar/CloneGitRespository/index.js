@@ -32,6 +32,7 @@ import {
   hasUrlCredentials,
   isGitRepositoryUrl,
   isPasteIntoUrlHost,
+  resolveGitRefPath,
   toHttpsRepositoryUrl,
   toSshRepositoryUrl
 } from 'utils/git';
@@ -42,10 +43,13 @@ import GitNotFoundMessage from 'components/Git/GitNotFoundMessage';
 import IpcErrorModal from 'components/Errors/IpcErrorModal/index';
 import SkippedPathsWarning from 'components/SkippedPathsWarning';
 import SshFallbackPanel from './SshFallbackPanel';
+import { getCollectionPathsInFolder } from './utils';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 
-const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, initialUrl = '', variant = 'modal', homePath = '' }) => {
+const NO_LINK_TARGET = Object.freeze({ branch: '', folderPath: '' });
+
+const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange = () => {}, collectionRepositoryUrl = null, initialUrl = '', initialRefPath = '', variant = 'modal', homePath = '' }) => {
   const [collectionPaths, setCollectionPaths] = useState([]);
   const [skippedCollectionPaths, setSkippedCollectionPaths] = useState([]);
   const [selectedCollectionPaths, setSelectedCollectionPaths] = useState([]);
@@ -147,13 +151,18 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     );
   };
 
-  const findClonedCollections = async (targetPath) => {
+  // linkFolderPath is null when no link target applies; '' means the repository root.
+  const findClonedCollections = async (targetPath, linkFolderPath) => {
     scanInProgress();
     try {
       const scanResult = await dispatch(findCollectionsInClonedRepository(targetPath));
       scanFinished();
-      setCollectionPaths(scanResult?.items || []);
+      const items = scanResult?.items || [];
+      setCollectionPaths(items);
       setSkippedCollectionPaths(scanResult?.skippedItems || []);
+      if (linkFolderPath !== null) {
+        setSelectedCollectionPaths(getCollectionPathsInFolder(items, path.join(targetPath, linkFolderPath)));
+      }
     } catch (err) {
       scanError();
       console.error(err);
@@ -184,6 +193,12 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
     Boolean(collectionRepositoryUrl) || (url !== hostPasteUrl && isGitRepositoryUrl(url) && !hasUrlCredentials(url));
   const activeBranchListing = useBranchListing(formik.values.repositoryUrl.trim(), { canList: canListBranches });
   const httpsRepositoryUrl = activeBranchListing.sshAccessMissing ? toHttpsRepositoryUrl(formik.values.repositoryUrl) : null;
+  // The link's branch and folder only apply while the URL is still the one the link gave.
+  const linkApplies = Boolean(initialRefPath) && formik.values.repositoryUrl.trim() === initialUrl.trim();
+  const linkTarget = linkApplies
+    ? resolveGitRefPath(initialRefPath, activeBranchListing.branches)
+    : NO_LINK_TARGET;
+  const selectedBranch = formik.values.branch || linkTarget.branch || activeBranchListing.defaultBranch;
 
   const handleRepositoryUrlChange = (e) => {
     formik.handleChange(e);
@@ -227,6 +242,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
   };
 
   const cloneAndScan = async ({ url, sshKeyName }) => {
+    const linkFolderPath = linkApplies ? linkTarget.folderPath : null;
     onBusyChange(true);
     setView('progress');
     cloneInProgress();
@@ -238,14 +254,14 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
           url,
           path: targetPath,
           processUid,
-          branch: formik.values.branch || activeBranchListing.defaultBranch,
+          branch: selectedBranch,
           sshKeyName
         })
       );
       cloneFinished();
       setClonedPath(targetPath);
       dispatch(removeGitOperationProgress(processUid));
-      await findClonedCollections(targetPath);
+      await findClonedCollections(targetPath, linkFolderPath);
     } catch (err) {
       dispatch(removeGitOperationProgress(processUid));
       await handleCloneFailure(url, err);
@@ -478,7 +494,7 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   className="clone-select branch-select mt-5"
                   label="Branch"
                   data={activeBranchListing.branches}
-                  value={formik.values.branch || activeBranchListing.defaultBranch}
+                  value={selectedBranch}
                   onChange={(branch) => formik.setFieldValue('branch', branch || '')}
                   searchable
                   fitToSpace={isInline}
@@ -490,6 +506,13 @@ const CloneGitRepository = ({ onClose, onFinish, onOpenCollections, onBusyChange
                   nothingFoundMessage="No branches match your search"
                   data-testid="clone-git-repository-branch-select"
                 />
+                {linkApplies && !activeBranchListing.loading && (
+                  <div className="text-muted text-xs mt-1" data-testid="clone-git-repository-folder-hint">
+                    {linkTarget.folderPath
+                      ? `Collections in ${linkTarget.folderPath} will be selected after cloning.`
+                      : 'Collections in the repository root will be selected after cloning.'}
+                  </div>
+                )}
                 {activeBranchListing.sshAccessMissing ? (
                   <div className="text-red-500" data-testid="clone-git-repository-ssh-access-hint">
                     This SSH link needs SSH access set up on this computer, so branches can&apos;t be listed and the clone will fail.

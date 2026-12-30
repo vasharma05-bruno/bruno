@@ -5,6 +5,7 @@ import reducer, {
   importLoadEnded,
   importRequested,
   importRequestTaken,
+  pageParamsChanged,
   hideOpenCollectionModal,
   homePathLoaded,
   folderPickStarted,
@@ -37,6 +38,9 @@ jest.mock('utils/common/path', () => {
 
 const initialState = reducer(undefined, { type: 'init' });
 
+const CHOOSE_FOLDER_ORIGIN = { page: OPEN_COLLECTION_PAGE.CHOOSE_FOLDER, filePath: null };
+const IMPORT_ORIGIN = { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' };
+
 const listResult = {
   id: 'search-1',
   type: 'list',
@@ -57,8 +61,9 @@ describe('openCollectionModal slice', () => {
       importLoadId: null,
       pageBusy: false,
       importRequest: null,
+      pageParams: {},
       homePath: null,
-      chooseFolder: { status: 'idle', searchId: null, searchLabel: null, result: null },
+      chooseFolder: { status: 'idle', searchId: null, searchLabel: null, origin: CHOOSE_FOLDER_ORIGIN, result: null },
       recents: { status: 'idle', loadId: null, items: [], error: null },
       myComputer: { status: 'idle', scanId: null, locations: null, collections: [], previousCollections: [], error: null }
     });
@@ -103,7 +108,7 @@ describe('openCollectionModal slice', () => {
   it('showOpenCollectionPage drops the note and keeps the rest of the result', () => {
     const found = applyActions([
       showOpenCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER),
-      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN }),
       folderSearchFinished({ searchId: 'search-1', result: listResult })
     ]);
 
@@ -114,37 +119,38 @@ describe('openCollectionModal slice', () => {
     const picking = applyActions([folderPickStarted()]);
     expect(picking.chooseFolder.status).toBe('picking');
 
-    const searching = reducer(picking, folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }));
-    expect(searching.chooseFolder).toEqual({ status: 'searching', searchId: 'search-1', searchLabel: 'work', result: null });
+    const searching = reducer(picking, folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN }));
+    expect(searching.chooseFolder).toEqual({ status: 'searching', searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN, result: null });
 
     const finished = reducer(searching, folderSearchFinished({ searchId: 'search-1', result: listResult }));
-    expect(finished.chooseFolder).toEqual({ status: 'idle', searchId: null, searchLabel: null, result: listResult });
+    expect(finished.chooseFolder).toEqual({ status: 'idle', searchId: null, searchLabel: null, origin: CHOOSE_FOLDER_ORIGIN, result: listResult });
   });
 
   it('ignores the result of a search that is no longer the current one', () => {
-    const searching = applyActions([folderSearchStarted({ searchId: 'search-2', searchLabel: 'work' })]);
+    const searching = applyActions([folderSearchStarted({ searchId: 'search-2', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN })]);
 
     expect(reducer(searching, folderSearchFinished({ searchId: 'search-1', result: listResult }))).toBe(searching);
   });
 
   it('folderPickEnded stops the pick or search and keeps the last result', () => {
     const searchingAgain = applyActions([
-      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN }),
       folderSearchFinished({ searchId: 'search-1', result: listResult }),
-      folderSearchStarted({ searchId: 'search-2', searchLabel: 'docs' })
+      folderSearchStarted({ searchId: 'search-2', searchLabel: 'docs', origin: CHOOSE_FOLDER_ORIGIN })
     ]);
 
     expect(reducer(searchingAgain, folderPickEnded()).chooseFolder).toEqual({
       status: 'idle',
       searchId: null,
       searchLabel: null,
+      origin: CHOOSE_FOLDER_ORIGIN,
       result: listResult
     });
   });
 
   it('folderNoteDismissed drops the note and keeps the rest of the result', () => {
     const found = applyActions([
-      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN }),
       folderSearchFinished({ searchId: 'search-1', result: listResult })
     ]);
 
@@ -162,7 +168,7 @@ describe('openCollectionModal slice', () => {
       note: { tone: 'info', text: 'team is a Bruno workspace, not a collection.', workspacePath: '/work/team' }
     };
     const found = applyActions([
-      folderSearchStarted({ searchId: 'search-1', searchLabel: 'team' }),
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'team', origin: CHOOSE_FOLDER_ORIGIN }),
       folderSearchFinished({ searchId: 'search-1', result: emptyWorkspace })
     ]);
 
@@ -171,7 +177,7 @@ describe('openCollectionModal slice', () => {
 
   describe('folderResultAddedToSearch', () => {
     const found = [
-      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN }),
       folderSearchFinished({ searchId: 'search-1', result: listResult })
     ];
     const addedText = 'Bruno now also searches work. Its collections show up in My computer tab too.';
@@ -198,11 +204,63 @@ describe('openCollectionModal slice', () => {
 
   it('folderResultCleared drops the result', () => {
     const found = applyActions([
-      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' }),
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN }),
       folderSearchFinished({ searchId: 'search-1', result: listResult })
     ]);
 
     expect(reducer(found, folderResultCleared()).chooseFolder.result).toBeNull();
+  });
+
+  describe('where a folder search came from', () => {
+    const foundOnChooseFolder = [
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN }),
+      folderSearchFinished({ searchId: 'search-1', result: listResult })
+    ];
+
+    it('folderSearchStarted keeps where the search came from', () => {
+      const searching = applyActions([folderSearchStarted({ searchId: 'search-1', searchLabel: 'team', origin: IMPORT_ORIGIN })]);
+
+      expect(searching.chooseFolder).toMatchObject({ status: 'searching', searchId: 'search-1', origin: IMPORT_ORIGIN });
+    });
+
+    it('folderSearchStarted drops a result found from another page', () => {
+      const searching = applyActions([
+        ...foundOnChooseFolder,
+        folderSearchStarted({ searchId: 'search-2', searchLabel: 'team', origin: IMPORT_ORIGIN })
+      ]);
+
+      expect(searching.chooseFolder.result).toBeNull();
+    });
+
+    it('folderSearchStarted keeps a result found from the same page', () => {
+      const searching = applyActions([
+        ...foundOnChooseFolder,
+        folderSearchStarted({ searchId: 'search-2', searchLabel: 'docs', origin: CHOOSE_FOLDER_ORIGIN })
+      ]);
+
+      expect(searching.chooseFolder.result).toEqual(listResult);
+    });
+
+    it('folderSearchFinished keeps where the search came from', () => {
+      const found = applyActions([
+        folderSearchStarted({ searchId: 'search-1', searchLabel: 'team', origin: IMPORT_ORIGIN }),
+        folderSearchFinished({ searchId: 'search-1', result: listResult })
+      ]);
+
+      expect(found.chooseFolder).toEqual({ status: 'idle', searchId: null, searchLabel: null, origin: IMPORT_ORIGIN, result: listResult });
+    });
+
+    it.each([
+      ['folderResultCleared', () => folderResultCleared()],
+      ['hideOpenCollectionModal', () => hideOpenCollectionModal()]
+    ])('%s goes back to Choose folder as the origin', (_name, action) => {
+      const found = applyActions([
+        folderSearchStarted({ searchId: 'search-1', searchLabel: 'team', origin: IMPORT_ORIGIN }),
+        folderSearchFinished({ searchId: 'search-1', result: listResult })
+      ]);
+
+      expect(reducer(found, action()).chooseFolder).toEqual(initialState.chooseFolder);
+    });
   });
 
   it('tracks collections being opened by the id of that opening', () => {
@@ -248,6 +306,27 @@ describe('openCollectionModal slice', () => {
 
     it('drops the request when the modal closes', () => {
       expect(importRequest([importRequested({ files }), hideOpenCollectionModal()])).toBeNull();
+    });
+  });
+
+  describe('pageParams', () => {
+    const gitParams = { tabId: 'git-url', url: 'https://github.com/acme/api' };
+    const pageParams = (actions) => applyActions([showOpenCollectionModal(OPEN_COLLECTION_PAGE.IMPORT), ...actions]).pageParams;
+
+    it('keeps the latest params of each page with the key of the request', () => {
+      expect(pageParams([
+        pageParamsChanged({ page: OPEN_COLLECTION_PAGE.GIT, key: 'request-1', params: gitParams }),
+        pageParamsChanged({ page: OPEN_COLLECTION_PAGE.GIT, key: 'request-2', params: { ...gitParams, url: 'git@github.com:acme/web.git' } })
+      ])).toEqual({
+        [OPEN_COLLECTION_PAGE.GIT]: { key: 'request-2', params: { ...gitParams, url: 'git@github.com:acme/web.git' } }
+      });
+    });
+
+    it('drops the params when the modal closes', () => {
+      expect(pageParams([
+        pageParamsChanged({ page: OPEN_COLLECTION_PAGE.GIT, key: 'request-1', params: gitParams }),
+        hideOpenCollectionModal()
+      ])).toEqual({});
     });
   });
 
@@ -533,7 +612,7 @@ describe('openCollectionModal slice', () => {
     const busy = applyActions([
       showOpenCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER),
       collectionsOpeningStarted('opening-1'),
-      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work' })
+      folderSearchStarted({ searchId: 'search-1', searchLabel: 'work', origin: CHOOSE_FOLDER_ORIGIN })
     ]);
 
     expect(reducer(busy, hideOpenCollectionModal())).toEqual(initialState);

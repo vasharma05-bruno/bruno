@@ -10,6 +10,7 @@ import {
   loadImportableFiles,
   openWorkspaceFromModal
 } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import { ImportHandoffContext } from '../ImportHandoff';
 import ChooseFolderNote from './index';
 
@@ -86,12 +87,12 @@ const foldersAlreadyInSearchWithWarning = {
   note: { tone: 'warning', text: 'Bruno couldn’t read 1 folder inside it.' }
 };
 
-const renderChooseFolderNote = (folderResult) => {
+const renderChooseFolderNote = (folderResult, { page = OPEN_COLLECTION_PAGE.CHOOSE_FOLDER } = {}) => {
   const initialState = openCollectionModalReducer(undefined, { type: 'init' });
   const store = configureStore({
     reducer: { openCollectionModal: openCollectionModalReducer },
     preloadedState: {
-      openCollectionModal: { ...initialState, chooseFolder: { ...initialState.chooseFolder, result: folderResult } }
+      openCollectionModal: { ...initialState, page, chooseFolder: { ...initialState.chooseFolder, result: folderResult } }
     }
   });
   const importFrom = jest.fn();
@@ -128,6 +129,12 @@ describe('ChooseFolderNote', () => {
     renderChooseFolderNote(workspaceWithNoCollections);
 
     expect(note()).toHaveTextContent('team-space is a Bruno workspace, not a collection.');
+  });
+
+  it('shows nothing on a page other than the one the search ran from', () => {
+    renderChooseFolderNote(workspaceWithNoCollections, { page: OPEN_COLLECTION_PAGE.IMPORT });
+
+    expect(note()).not.toBeInTheDocument();
   });
 
   it('shows the note in its tone', () => {

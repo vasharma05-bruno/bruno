@@ -22,7 +22,8 @@ const linesOf = (count: number) => Array.from({ length: count }, (_, index) => `
 const servedFiles: Record<string, string> = {
   '/postman.json': postmanCollection,
   '/openapi.yaml': openApiSpec,
-  '/plain': postmanCollection
+  '/plain': postmanCollection,
+  '/docs': '<!DOCTYPE html>\n<html>\n  <head><title>Orders API</title></head>\n  <body><a href="/postman.json">Download</a></body>\n</html>\n'
 };
 
 const serveImportFiles: RequestListener = (request, response) => {
@@ -149,6 +150,19 @@ test.describe('Open collection modal: importing text and URLs', () => {
 
     await test.step('Verify the location modal opens for the Postman collection the URL returned', async () => {
       await expect(importLocators.locationModal()).toContainText('Sample Postman Collection');
+    });
+  });
+
+  test('a URL that returns a web page says so', async ({ pageWithUserData: page }) => {
+    const { import: importLocators, toast } = buildCommonLocators(page);
+    const openCollectionModal = buildOpenCollectionModalLocators(page);
+
+    await loadImportText(page, `${server.url}/docs`);
+
+    await test.step('Verify Bruno says the URL returned a web page and nothing is loaded', async () => {
+      await expect(toast.byMessage('This URL returned a web page, not a collection export. Use the link to the raw file instead.')).toBeVisible();
+      await expect(openCollectionModal.pageView('import')).toBeVisible();
+      await expect(importLocators.locationModal()).toBeHidden();
     });
   });
 

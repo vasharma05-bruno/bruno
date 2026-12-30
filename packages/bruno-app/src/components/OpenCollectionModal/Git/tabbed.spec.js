@@ -1,6 +1,7 @@
-jest.mock('nanoid', () => ({
-  customAlphabet: () => () => 'mock-uid'
-}));
+jest.mock('nanoid', () => {
+  let count = 0;
+  return { customAlphabet: () => () => `mock-uid-${(count += 1)}` };
+});
 
 import '@testing-library/jest-dom';
 import React from 'react';

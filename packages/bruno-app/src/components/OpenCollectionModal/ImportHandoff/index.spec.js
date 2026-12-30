@@ -5,8 +5,9 @@ import { configureStore } from '@reduxjs/toolkit';
 import toast from 'react-hot-toast';
 import { importCollection, importCollectionFromZip } from 'providers/ReduxStore/slices/collections/actions';
 import { isDirectory } from 'utils/filesystem';
+import { callIpc } from 'utils/common/ipc';
 import { readImportableFiles } from 'utils/importers/import-sources';
-import openCollectionModalReducer, { importRequested } from 'providers/ReduxStore/slices/open-collection-modal';
+import openCollectionModalReducer, { importRequested, pageBusyChanged } from 'providers/ReduxStore/slices/open-collection-modal';
 import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import ImportHandoff, { useImportHandoff } from './index';
 
@@ -23,6 +24,7 @@ jest.mock('providers/ReduxStore/slices/collections/actions', () => ({
   importCollectionFromZip: jest.fn()
 }));
 jest.mock('utils/filesystem', () => ({ isDirectory: jest.fn() }));
+jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
 jest.mock('utils/importers/import-sources', () => ({
   ...jest.requireActual('utils/importers/import-sources'),
   readImportableFiles: jest.fn()
@@ -84,7 +86,7 @@ const click = (name) => act(async () => {
 });
 
 const isModalOpen = (store) => store.getState().openCollectionModal.isOpen;
-const single = { rawData: { openapi: '3.0.0' }, type: 'openapi', filePath: '/work/a.yaml', rawContent: 'raw' };
+const single = { type: 'collection', format: 'openapi', rawData: { openapi: '3.0.0' }, filePath: '/work/a.yaml', rawContent: 'raw' };
 
 describe('ImportHandoff', () => {
   beforeEach(() => {
@@ -147,6 +149,49 @@ describe('ImportHandoff', () => {
     expect(screen.queryByTestId('import-workspace-modal')).not.toBeInTheDocument();
   });
 
+  it('keeps the Open collection modal open and searches the folder of a picked workspace.yml, with no import dialog', async () => {
+    callIpc.mockReturnValue(new Promise(() => {}));
+    const store = renderHandoff({ type: 'folder-root-file', filePath: '/work/team/workspace.yml' });
+
+    await click('Start');
+
+    expect(isModalOpen(store)).toBe(true);
+    expect(callIpc).toHaveBeenCalledWith('renderer:collection-search:find-in-folders', { requestId: expect.any(String), paths: ['/work/team'] });
+    expect(store.getState().openCollectionModal.chooseFolder).toMatchObject({
+      status: 'searching',
+      origin: { page: OPEN_COLLECTION_PAGE.IMPORT, filePath: '/work/team/workspace.yml' }
+    });
+    expect(screen.queryByTestId('location-modal')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bulk-modal')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-workspace-modal')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Open collection modal open and shows a pasted Git repository and its ref path on the Git page, with no import dialog', async () => {
+    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api', refPath: 'main/collections' });
+
+    await click('Start');
+
+    expect(isModalOpen(store)).toBe(true);
+    expect(store.getState().openCollectionModal.page).toBe(OPEN_COLLECTION_PAGE.GIT);
+    expect(store.getState().openCollectionModal.pageParams[OPEN_COLLECTION_PAGE.GIT]).toEqual({
+      key: expect.any(String),
+      params: { tabId: 'git-url', url: 'https://github.com/acme/api', refPath: 'main/collections' }
+    });
+    expect(screen.queryByTestId('location-modal')).not.toBeInTheDocument();
+  });
+
+  it('stays on Import and says a clone is running when a Git repository is pasted during a clone', async () => {
+    const store = renderHandoff({ type: 'git-repository', url: 'https://github.com/acme/api', refPath: '' });
+    act(() => {
+      store.dispatch(pageBusyChanged(true));
+    });
+
+    await click('Start');
+
+    expect(toast.error).toHaveBeenCalledWith('Bruno is still cloning a repository. Try again when it finishes.');
+    expect(store.getState().openCollectionModal).toMatchObject({ isOpen: true, page: OPEN_COLLECTION_PAGE.IMPORT, pageParams: {} });
+  });
+
   it('stays out of the way when nothing was loaded', async () => {
     const store = renderHandoff(null);
 
@@ -168,7 +213,7 @@ describe('ImportHandoff', () => {
   });
 
   it('imports a ZIP through the ZIP import', async () => {
-    renderHandoff({ rawData: { zipFilePath: '/work/a.zip', collectionName: 'a' }, type: 'bruno-zip' });
+    renderHandoff({ type: 'collection', format: 'bruno-zip', rawData: { zipFilePath: '/work/a.zip', collectionName: 'a' } });
     await click('Start');
 
     await click('Import zip');

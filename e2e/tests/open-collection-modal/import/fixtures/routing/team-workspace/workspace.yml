@@ -1,0 +1,14 @@
+opencollection: 1.0.0
+info:
+  name: Routing Team
+  type: workspace
+
+collections:
+  - name: Routing API
+    path: collections/api
+  - name: Routing Docs
+    path: collections/docs
+
+specs: []
+
+docs: ''

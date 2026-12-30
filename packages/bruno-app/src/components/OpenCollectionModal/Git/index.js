@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { closeOpenCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { closeOpenCollectionModal, openGitPage } from 'providers/ReduxStore/slices/open-collection-modal/actions';
+import { selectPageParams } from 'providers/ReduxStore/slices/open-collection-modal/selectors';
+import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
 import GitTabs from './GitTabs';
 import StyledWrapper from './StyledWrapper';
 import { GIT_PAGE_TABS } from './tabs';
@@ -8,8 +10,15 @@ import { GIT_PAGE_TABS } from './tabs';
 const Git = () => {
   const dispatch = useDispatch();
   const isBusy = useSelector((state) => state.openCollectionModal.pageBusy);
+  const request = useSelector((state) => selectPageParams(state, OPEN_COLLECTION_PAGE.GIT));
   const [activeId, setActiveId] = useState(GIT_PAGE_TABS[0].id);
-  const [openedWith, setOpenedWith] = useState({});
+  const [shownRequestKey, setShownRequestKey] = useState(null);
+
+  // A new request (a pasted link or another tab) shows its tab; the tab remounts below because its key changes.
+  if (request && request.key !== shownRequestKey) {
+    setShownRequestKey(request.key);
+    setActiveId(request.params.tabId);
+  }
 
   const closeModal = () => dispatch(closeOpenCollectionModal());
 
@@ -17,18 +26,25 @@ const Git = () => {
     if (isBusy || !GIT_PAGE_TABS.some((tab) => tab.id === tabId)) {
       return;
     }
-    setOpenedWith((current) => ({ ...current, [tabId]: { params, count: (current[tabId]?.count || 0) + 1 } }));
-    setActiveId(tabId);
+    dispatch(openGitPage({ tabId, ...params }));
   };
 
-  const tabs = GIT_PAGE_TABS.map(({ id, label, panelTestId, component: TabContent }) => ({
-    id,
-    label,
-    panelTestId,
-    content: (
-      <TabContent key={openedWith[id]?.count || 0} params={openedWith[id]?.params || {}} openTab={openTab} closeModal={closeModal} />
-    )
-  }));
+  const tabs = GIT_PAGE_TABS.map(({ id, label, panelTestId, component: TabContent }) => {
+    const isRequested = request?.params.tabId === id;
+    return {
+      id,
+      label,
+      panelTestId,
+      content: (
+        <TabContent
+          key={isRequested ? request.key : 'initial'}
+          params={isRequested ? request.params : {}}
+          openTab={openTab}
+          closeModal={closeModal}
+        />
+      )
+    };
+  });
 
   if (tabs.length === 1) {
     return (

@@ -13,7 +13,7 @@ export const buildOpenCollectionModalLocators = (page: Page) => {
     closeButton: () => page.getByTestId('open-collection-close'),
     backButton: () => page.getByTestId('open-collection-back'),
     pageTitle: () => page.getByTestId('open-collection-page-title'),
-    pageDescription: (text: string) => root().getByText(text, { exact: true }),
+    pageDescription: (text: string | RegExp) => root().getByText(text, { exact: true }),
     pageView: (pageId: OpenCollectionPageId | 'locations') => page.getByTestId(`open-collection-page-${pageId}`),
     menu,
     menuItems: () => page.getByTestId(/^open-collection-menu-item-/),
@@ -98,5 +98,19 @@ export const dragFileOverOpenCollectionModal = async (page: Page) => {
 export const dragFileOutOfOpenCollectionModal = async (page: Page) => {
   await test.step('Drag the file back out of the Open collection modal', async () => {
     await dispatchFileDragEvent(page, 'dragleave');
+  });
+};
+
+// Files made inside the page have no path on disk, so this drops real paths from disk for flows that need their location.
+export const dropPathsOnOpenCollectionModal = async (page: Page, paths: string[], stepLabel: string) => {
+  await test.step(stepLabel, async () => {
+    const box = await buildOpenCollectionModalLocators(page).root().boundingBox();
+    const position = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
+    const data = { items: [], files: paths, dragOperationsMask: 1 };
+    const session = await page.context().newCDPSession(page);
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await session.send('Input.dispatchDragEvent', { type, ...position, data });
+    }
+    await session.detach();
   });
 };
